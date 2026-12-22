@@ -5,11 +5,6 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
-      full:
-        description: "是否追加 23 项健壮性测试（+10~15 分钟）"
-        required: false
-        type: boolean
-        default: false
       kit_url:
         description: "验收包下载地址（留空使用内置地址）"
         required: false
@@ -24,8 +19,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  KIT_URL: https://aka.doubaocdn.com/s/jKPhVUsiqx
-  KIT_SHA256: 436d5e509a8a338405bbbf3adbba0737264cc793f35cbf1e9bf4d8e921896a58
+  KIT_URL: https://aka.doubaocdn.com/s/RUB8RJiusk
+  KIT_SHA256: 5e8351d4363d4c5ce4e3ef0333a69f697bdf25a7d2316a065f4bdc34034565bb
 
 jobs:
   mac:
@@ -41,10 +36,14 @@ jobs:
             runner: macos-15-intel
             arch: x86_64
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 150
+    timeout-minutes: 300
     defaults:
       run:
         shell: bash
+    env:
+      DW_WORK: ${{ runner.temp }}/dw
+      DW_OUT: ${{ runner.temp }}/out
+      ARCH: ${{ matrix.arch }}
     steps:
       - name: "0 · 机器信息"
         run: |
@@ -55,20 +54,24 @@ jobs:
           df -h /
           echo "launchctl_manager=$(launchctl managername 2>/dev/null || echo unknown)"
 
+      - name: "0b · 取回分步执行脚本"
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+
       - name: "1 · 下载并解压验收包"
         env:
           KIT_URL_IN: ${{ inputs.kit_url }}
         run: |
           set -euo pipefail
-          WORK="$RUNNER_TEMP/dw"
-          mkdir -p "$WORK" && cd "$WORK"
+          mkdir -p "$DW_WORK" && cd "$DW_WORK"
           URL="${KIT_URL_IN:-$KIT_URL}"
           echo "kit: $URL"
           curl -fL --retry 3 --retry-delay 5 -o kit.tar.gz "$URL"
           echo "$KIT_SHA256  kit.tar.gz" | shasum -a 256 -c -
           tar -xzf kit.tar.gz
-          ls -la "$WORK"
-          ls -l "$WORK/数据工坊/build/mac_check.sh" "$WORK/数据工坊/build/双击开始_Mac验收.command"
+          ls -la "$DW_WORK"
+          ls -l "$DW_WORK/数据工坊/build/mac_check.sh"
 
       - name: "2 · 安装 Python 3.13（python.org 官方 .pkg，自带 Tk 8.6）"
         env:
@@ -89,56 +92,42 @@ jobs:
         run: |
           set -euo pipefail
           "$PYBIN" -m pip install --user --upgrade pip
-          "$PYBIN" -m pip install --user -r "$RUNNER_TEMP/dw/数据工坊/requirements.txt"
+          "$PYBIN" -m pip install --user -r "$DW_WORK/数据工坊/requirements.txt"
           "$PYBIN" -m pip list | grep -Ei 'pandas|geopandas|libpysal|esda|pyinstaller|pymupdf'
 
-      - name: "4 · 一键验收（自检 → 141 功能矩阵 → 21 界面全路径 → 打包 .app）"
-        id: accept
-        continue-on-error: true
-        env:
-          FULL: ${{ inputs.full }}
-        run: |
-          cd "$RUNNER_TEMP/dw/数据工坊"
-          ARGS=""
-          if [ "$FULL" = "true" ]; then ARGS="--full"; fi
-          set +e
-          PYTHON="$PYBIN" bash build/mac_check.sh $ARGS > "$RUNNER_TEMP/mac_check_console.log" 2>&1
-          RC=$?
-          set -e
-          cat "$RUNNER_TEMP/mac_check_console.log"
-          echo "rc=$RC" >> "$GITHUB_OUTPUT"
-          CONCL=$(ls -t build/release/mac_check_*/验收结论.txt 2>/dev/null | head -1 || true)
-          if [ -n "$CONCL" ]; then
-            {
-              echo "### 验收结论（$(uname -m)）"
-              echo '```'
-              cat "$CONCL"
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
+      - name: "4a · 源码自检（上限 5 分钟）"
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/ci_step.sh" selfcheck
 
-      - name: "5 · 整理产物（改 ASCII 文件名）"
+      - name: "4b · 功能矩阵 test_matrix.py（141 项，上限 10 分钟）"
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/ci_step.sh" matrix
+
+      - name: "4c0 · 界面探针（诊断用，不阻断后续步骤）"
+        continue-on-error: true
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/ci_step.sh" probe
+
+      - name: "4c · 界面全路径 test_ui_full.py（21 项，上限 50 分钟）"
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/ci_step.sh" ui
+
+      - name: "4d · 打包 .app（上限 90 分钟）"
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/ci_step.sh" build
+
+      - name: "5 · 汇总结论"
+        if: always()
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/ci_step.sh" collect
+
+      - name: "6 · 整理产物（ASCII 文件名）"
         if: always()
         run: |
-          cd "$RUNNER_TEMP/dw/数据工坊" || exit 0
-          OUT="$RUNNER_TEMP/out"
-          mkdir -p "$OUT"
-          ARCH="${{ matrix.arch }}"
-          cp -f build/release/mac_验收材料_*.zip "$OUT/mac_accept_materials_${ARCH}.zip" 2>/dev/null || true
-          for z in build/release/数据工坊_v1.1.0_macos_*.zip; do
+          OUT="$DW_OUT"
+          for z in "$DW_WORK/数据工坊/build/release"/数据工坊_v1.1.0_macos_*.zip; do
             [ -f "$z" ] && cp -f "$z" "$OUT/shujugongfang_v1.1.0_macos_${ARCH}.zip"
           done
-          cp -f "$RUNNER_TEMP/mac_check_console.log" "$OUT/mac_check_console_${ARCH}.log" 2>/dev/null || true
-          LATEST=$(ls -dt build/release/mac_check_* 2>/dev/null | head -1 || true)
-          if [ -n "$LATEST" ]; then
-            cp -f "$LATEST/验收结论.txt" "$OUT/verdict_${ARCH}.txt" 2>/dev/null || true
-            cp -f "$LATEST"/*.log "$LATEST"/*.txt "$OUT"/ 2>/dev/null || true
-          fi
-          RC="${{ steps.accept.outputs.rc }}"
-          echo "${RC:-1}" > "$OUT/rc_${ARCH}.txt"
+          ls -la "$OUT" || true
+          ls -la "$OUT/logs" || true
+          (cd "$OUT" && zip -qry "logs_${ARCH}.zip" logs verdict_${ARCH}.txt) || true
           ls -la "$OUT"
 
-      - name: "6 · 上传验收产物（Actions artifact）"
+      - name: "7 · 上传产物（Actions artifact）"
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -147,14 +136,15 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-      - name: "7 · 判定（未通过则本任务标红）"
+      - name: "8 · 判定（未通过则本任务标红）"
+        if: always()
         run: |
-          RC="${{ steps.accept.outputs.rc }}"
-          echo "mac_check rc=$RC"
-          if [ "$RC" != "0" ]; then
-            echo "::error::macOS 验收未通过（${{ matrix.arch }}）"
-            exit 1
+          if [ -f "$DW_OUT/verdict_${ARCH}.txt" ] && grep -q '全部通过' "$DW_OUT/verdict_${ARCH}.txt"; then
+            echo "验收通过（${ARCH}）"
+            exit 0
           fi
+          echo "::error::macOS 验收未通过（${ARCH}），看 4a~4d 哪个步骤标红"
+          exit 1
 
   publish:
     name: "汇总发布（Release 产物）"
@@ -166,7 +156,22 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           path: dist
-          merge-multiple: true
+
+      - name: 整理发布目录
+        run: |
+          set -euo pipefail
+          mkdir -p flat
+          for d in dist/accept-*; do
+            [ -d "$d" ] || continue
+            arch="${d#dist/accept-}"
+            echo "== $arch =="
+            [ -f "$d/verdict_${arch}.txt" ] && cp "$d/verdict_${arch}.txt" "flat/verdict_${arch}.txt"
+            cp "$d/logs_${arch}.zip" "flat/logs_${arch}.zip" 2>/dev/null || true
+            for z in "$d"/shujugongfang_v1.1.0_macos_*.zip; do
+              [ -f "$z" ] && cp "$z" flat/
+            done
+          done
+          ls -la flat
 
       - name: 生成说明
         run: |
@@ -176,7 +181,7 @@ jobs:
             echo "- 触发：${{ github.event_name }} · 提交 \`${GITHUB_SHA}\`"
             echo "- 时间：$(date -u '+%Y-%m-%d %H:%M UTC')"
             echo
-            for f in dist/verdict_*.txt; do
+            for f in flat/verdict_*.txt; do
               [ -f "$f" ] || continue
               echo "## $(basename "$f")"
               echo '```'
@@ -184,13 +189,8 @@ jobs:
               echo '```'
               echo
             done
-            for f in dist/rc_*.txt; do
-              [ -f "$f" ] || continue
-              echo "- $(basename "$f"): rc=$(cat "$f")"
-            done
-          } > dist/README.md
-          cat dist/README.md
-          ls -la dist
+          } > flat/README.md
+          cat flat/README.md
 
       - name: 发布 Release（公开可下载）
         env:
@@ -200,5 +200,5 @@ jobs:
           TAG="accept-${GITHUB_RUN_NUMBER}"
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
             --title "Mac 验收 #${GITHUB_RUN_NUMBER}" \
-            --notes-file dist/README.md \
-            dist/*
+            --notes-file flat/README.md \
+            flat/*
