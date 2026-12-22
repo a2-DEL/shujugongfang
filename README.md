@@ -16,4 +16,4 @@
 - `mac_check_console_*.log`：完整控制台输出
 - `rc_*.txt`：0 = 通过，其它 = 未通过
 
-流程：下载源码验收包（sha256 校验）→ `brew install python@3.13 python-tk@3.13` → `pip install -r requirements.txt` → `PYTHON=... bash build/mac_check.sh`。任何一项测试不过，脚本不会进入打包步骤。
+流程：下载源码验收包（sha256 校验）→ 安装 python.org 官方 Python 3.13.17 `.pkg`（自带 Tk 8.6）→ `pip install --user -r requirements.txt` → `PYTHON=... bash build/mac_check.sh`。任何一项测试不过，脚本不会进入打包步骤。

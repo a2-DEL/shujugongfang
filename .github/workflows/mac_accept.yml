@@ -19,6 +19,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: mac-accept-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   KIT_URL: https://aka.doubaocdn.com/s/jKPhVUsiqx
   KIT_SHA256: 436d5e509a8a338405bbbf3adbba0737264cc793f35cbf1e9bf4d8e921896a58
@@ -66,16 +70,17 @@ jobs:
           ls -la "$WORK"
           ls -l "$WORK/数据工坊/build/mac_check.sh" "$WORK/数据工坊/build/双击开始_Mac验收.command"
 
-      - name: "2 · 安装 Python 3.13 + Tk 8.6"
+      - name: "2 · 安装 Python 3.13（python.org 官方 .pkg，自带 Tk 8.6）"
+        env:
+          PY_PKG_VER: 3.13.17
         run: |
           set -euo pipefail
-          brew list python@3.13 >/dev/null 2>&1 || brew install python@3.13
-          brew list python-tk@3.13 >/dev/null 2>&1 || brew install python-tk@3.13
-          if [ "$(uname -m)" = "arm64" ]; then
-            PYBIN=/opt/homebrew/bin/python3.13
-          else
-            PYBIN=/usr/local/bin/python3.13
-          fi
+          PKG="$RUNNER_TEMP/python-${PY_PKG_VER}-macos11.pkg"
+          curl -fL --retry 3 --retry-delay 5 -o "$PKG" \
+            "https://www.python.org/ftp/python/${PY_PKG_VER}/python-${PY_PKG_VER}-macos11.pkg"
+          ls -lh "$PKG"
+          sudo installer -pkg "$PKG" -target /
+          PYBIN="/Library/Frameworks/Python.framework/Versions/3.13/bin/python3"
           "$PYBIN" --version
           "$PYBIN" -c "import tkinter; print('TkVersion', tkinter.TkVersion)"
           echo "PYBIN=$PYBIN" >> "$GITHUB_ENV"
@@ -83,8 +88,8 @@ jobs:
       - name: "3 · 安装依赖（requirements.txt）"
         run: |
           set -euo pipefail
-          "$PYBIN" -m pip install --upgrade pip
-          "$PYBIN" -m pip install -r "$RUNNER_TEMP/dw/数据工坊/requirements.txt"
+          "$PYBIN" -m pip install --user --upgrade pip
+          "$PYBIN" -m pip install --user -r "$RUNNER_TEMP/dw/数据工坊/requirements.txt"
           "$PYBIN" -m pip list | grep -Ei 'pandas|geopandas|libpysal|esda|pyinstaller|pymupdf'
 
       - name: "4 · 一键验收（自检 → 141 功能矩阵 → 21 界面全路径 → 打包 .app）"
