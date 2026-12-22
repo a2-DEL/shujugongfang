@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # 2026-12-22: aka.doubaocdn.com 短链与 p9-flow-sign.byteimg.com 签名直链在 GitHub runner 上均超时（run #5/#6）；改由云主机转存至 qu.ax（30 天有效期，2027-01-21 过期），下载时必须带 Referer。run #7 Intel 实测 2 秒下完、全部测试与 .app 打包 PASS。
+  # 2026-12-22: aka.doubaocdn.com 短链与 p9-flow-sign.byteimg.com 签名直链在 GitHub runner 上均超时（run #5/#6）；改由云主机转存至 qu.ax（30 天有效期，2027-01-21 过期），下载时必须带 Referer。run #7/#8/#9 Intel 实测 2~3 秒下完、全部测试与 .app 打包 PASS。
   KIT_URL: "https://qu.ax/x/fF0Ku.gz"
   KIT_REFERER: "https://qu.ax/fF0Ku"
   KIT_SHA256: 5e8351d4363d4c5ce4e3ef0333a69f697bdf25a7d2316a065f4bdc34034565bb
@@ -31,8 +31,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - label: "macOS arm64 · Apple 芯片 (macos-15)"
-            runner: macos-15
+          - label: "macOS arm64 · Apple 芯片 (macos-14)"
+            runner: macos-14
             arch: arm64
           - label: "macOS x86_64 · Intel (macos-15-intel)"
             runner: macos-15-intel
