@@ -19,8 +19,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # 2026-12-22: 短链 aka.doubaocdn.com 在 GitHub runner 上不可达（run #4/#5 卡死）；改用短链 302 直达的字节公开 CDN 签名地址（有效期约 7 天，到期 2026-12-29 UTC），海外多国实测可达
-  KIT_URL: "https://p9-flow-sign.byteimg.com/tos-cn-i-ik7evvg4ik/d8ea6ed65d42456eae9801def3a0b517~tplv-a9rns2rl98-image.image?lk3s=8e244e95&rcl=2026122217443493248F063A49E500BBEC&rrcfp=8e352457&x-expires=1798549196&x-signature=afsQ0iby6XSGE0ouI7IwWfpm43A%3D"
+  # 2026-12-22: aka.doubaocdn.com 短链与 p9-flow-sign.byteimg.com 签名直链在 GitHub runner 上均超时（run #5/#6）；改由云主机转存至 qu.ax（30 天有效期，2027-01-21 过期），下载时必须带 Referer
+  KIT_URL: "https://qu.ax/x/fF0Ku.gz"
+  KIT_REFERER: "https://qu.ax/fF0Ku"
   KIT_SHA256: 5e8351d4363d4c5ce4e3ef0333a69f697bdf25a7d2316a065f4bdc34034565bb
 
 jobs:
@@ -68,8 +69,10 @@ jobs:
           mkdir -p "$DW_WORK" && cd "$DW_WORK"
           URL="${KIT_URL_IN:-$KIT_URL}"
           echo "kit: $URL"
-          curl -fL --connect-timeout 20 --max-time 240 --retry 5 --retry-delay 5 \
-            --retry-all-errors --speed-limit 20000 --speed-time 30 \
+          curl -fL -A 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36' \
+            -e "$KIT_REFERER" -H 'Accept: */*' \
+            --connect-timeout 20 --max-time 600 --retry 3 --retry-delay 5 \
+            --retry-all-errors --speed-limit 10000 --speed-time 60 \
             -o kit.tar.gz "$URL"
           echo "$KIT_SHA256  kit.tar.gz" | shasum -a 256 -c -
           tar -xzf kit.tar.gz
