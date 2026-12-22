@@ -1,2 +1,19 @@
-# shujugongfang
-数据工坊 macOS 真机验收（GitHub Actions：Apple 芯片 + Intel）
+# 数据工坊 · Mac 验收（GitHub Actions）
+
+本仓库只放验收用的 workflow（不含源码）；每次运行都会在 **两台 GitHub 托管的真 Mac** 上自动验收「数据工坊 v1.1.0」：
+
+| Job | 机器 | 内容 |
+|---|---|---|
+| macOS arm64 · Apple 芯片 | `macos-15`（M1，7GB） | 源码自检 → 141 项功能矩阵 → 21 项界面全路径 → PyInstaller 打包 `.app` |
+| macOS x86_64 · Intel | `macos-15-intel`（4 核，14GB） | 同上 |
+
+**怎么触发**：推送 `main` 自动触发；或到 Actions 页面点「Run workflow」（可勾 `full` 追加 23 项健壮性测试）。
+
+**产物在哪**：每次运行结束到 Releases 页面看 `Mac 验收 #<编号>`：
+
+- `shujugongfang_v1.1.0_macos_arm64.zip` / `..._x86_64.zip`：测试全过才会生成，可直接外发的 Mac 包
+- `mac_accept_materials_arm64.zip` / `..._x86_64.zip`：日志与验收结论（`verdict_*.txt`）
+- `mac_check_console_*.log`：完整控制台输出
+- `rc_*.txt`：0 = 通过，其它 = 未通过
+
+流程：下载源码验收包（sha256 校验）→ `brew install python@3.13 python-tk@3.13` → `pip install -r requirements.txt` → `PYTHON=... bash build/mac_check.sh`。任何一项测试不过，脚本不会进入打包步骤。

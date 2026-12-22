@@ -1,0 +1,199 @@
+name: Mac 验收（数据工坊 v1.1.0）
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      full:
+        description: "是否追加 23 项健壮性测试（+10~15 分钟）"
+        required: false
+        type: boolean
+        default: false
+      kit_url:
+        description: "验收包下载地址（留空使用内置地址）"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+env:
+  KIT_URL: https://aka.doubaocdn.com/s/jKPhVUsiqx
+  KIT_SHA256: 436d5e509a8a338405bbbf3adbba0737264cc793f35cbf1e9bf4d8e921896a58
+
+jobs:
+  mac:
+    name: ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: "macOS arm64 · Apple 芯片 (macos-15)"
+            runner: macos-15
+            arch: arm64
+          - label: "macOS x86_64 · Intel (macos-15-intel)"
+            runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: "0 · 机器信息"
+        run: |
+          sw_vers
+          uname -a
+          echo "arch=$(uname -m)"
+          sysctl -n machdep.cpu.brand_string || true
+          df -h /
+          echo "launchctl_manager=$(launchctl managername 2>/dev/null || echo unknown)"
+
+      - name: "1 · 下载并解压验收包"
+        env:
+          KIT_URL_IN: ${{ inputs.kit_url }}
+        run: |
+          set -euo pipefail
+          WORK="$RUNNER_TEMP/dw"
+          mkdir -p "$WORK" && cd "$WORK"
+          URL="${KIT_URL_IN:-$KIT_URL}"
+          echo "kit: $URL"
+          curl -fL --retry 3 --retry-delay 5 -o kit.tar.gz "$URL"
+          echo "$KIT_SHA256  kit.tar.gz" | shasum -a 256 -c -
+          tar -xzf kit.tar.gz
+          ls -la "$WORK"
+          ls -l "$WORK/数据工坊/build/mac_check.sh" "$WORK/数据工坊/build/双击开始_Mac验收.command"
+
+      - name: "2 · 安装 Python 3.13 + Tk 8.6"
+        run: |
+          set -euo pipefail
+          brew list python@3.13 >/dev/null 2>&1 || brew install python@3.13
+          brew list python-tk@3.13 >/dev/null 2>&1 || brew install python-tk@3.13
+          if [ "$(uname -m)" = "arm64" ]; then
+            PYBIN=/opt/homebrew/bin/python3.13
+          else
+            PYBIN=/usr/local/bin/python3.13
+          fi
+          "$PYBIN" --version
+          "$PYBIN" -c "import tkinter; print('TkVersion', tkinter.TkVersion)"
+          echo "PYBIN=$PYBIN" >> "$GITHUB_ENV"
+
+      - name: "3 · 安装依赖（requirements.txt）"
+        run: |
+          set -euo pipefail
+          "$PYBIN" -m pip install --upgrade pip
+          "$PYBIN" -m pip install -r "$RUNNER_TEMP/dw/数据工坊/requirements.txt"
+          "$PYBIN" -m pip list | grep -Ei 'pandas|geopandas|libpysal|esda|pyinstaller|pymupdf'
+
+      - name: "4 · 一键验收（自检 → 141 功能矩阵 → 21 界面全路径 → 打包 .app）"
+        id: accept
+        continue-on-error: true
+        env:
+          FULL: ${{ inputs.full }}
+        run: |
+          cd "$RUNNER_TEMP/dw/数据工坊"
+          ARGS=""
+          if [ "$FULL" = "true" ]; then ARGS="--full"; fi
+          set +e
+          PYTHON="$PYBIN" bash build/mac_check.sh $ARGS > "$RUNNER_TEMP/mac_check_console.log" 2>&1
+          RC=$?
+          set -e
+          cat "$RUNNER_TEMP/mac_check_console.log"
+          echo "rc=$RC" >> "$GITHUB_OUTPUT"
+          CONCL=$(ls -t build/release/mac_check_*/验收结论.txt 2>/dev/null | head -1 || true)
+          if [ -n "$CONCL" ]; then
+            {
+              echo "### 验收结论（$(uname -m)）"
+              echo '```'
+              cat "$CONCL"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: "5 · 整理产物（改 ASCII 文件名）"
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/dw/数据工坊" || exit 0
+          OUT="$RUNNER_TEMP/out"
+          mkdir -p "$OUT"
+          ARCH="${{ matrix.arch }}"
+          cp -f build/release/mac_验收材料_*.zip "$OUT/mac_accept_materials_${ARCH}.zip" 2>/dev/null || true
+          for z in build/release/数据工坊_v1.1.0_macos_*.zip; do
+            [ -f "$z" ] && cp -f "$z" "$OUT/shujugongfang_v1.1.0_macos_${ARCH}.zip"
+          done
+          cp -f "$RUNNER_TEMP/mac_check_console.log" "$OUT/mac_check_console_${ARCH}.log" 2>/dev/null || true
+          LATEST=$(ls -dt build/release/mac_check_* 2>/dev/null | head -1 || true)
+          if [ -n "$LATEST" ]; then
+            cp -f "$LATEST/验收结论.txt" "$OUT/verdict_${ARCH}.txt" 2>/dev/null || true
+            cp -f "$LATEST"/*.log "$LATEST"/*.txt "$OUT"/ 2>/dev/null || true
+          fi
+          RC="${{ steps.accept.outputs.rc }}"
+          echo "${RC:-1}" > "$OUT/rc_${ARCH}.txt"
+          ls -la "$OUT"
+
+      - name: "6 · 上传验收产物（Actions artifact）"
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: accept-${{ matrix.arch }}
+          path: ${{ runner.temp }}/out
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: "7 · 判定（未通过则本任务标红）"
+        run: |
+          RC="${{ steps.accept.outputs.rc }}"
+          echo "mac_check rc=$RC"
+          if [ "$RC" != "0" ]; then
+            echo "::error::macOS 验收未通过（${{ matrix.arch }}）"
+            exit 1
+          fi
+
+  publish:
+    name: "汇总发布（Release 产物）"
+    needs: [mac]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: 下载全部验收产物
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: 生成说明
+        run: |
+          {
+            echo "# 数据工坊 v1.1.0 · Mac 验收 #${GITHUB_RUN_NUMBER}"
+            echo
+            echo "- 触发：${{ github.event_name }} · 提交 \`${GITHUB_SHA}\`"
+            echo "- 时间：$(date -u '+%Y-%m-%d %H:%M UTC')"
+            echo
+            for f in dist/verdict_*.txt; do
+              [ -f "$f" ] || continue
+              echo "## $(basename "$f")"
+              echo '```'
+              cat "$f"
+              echo '```'
+              echo
+            done
+            for f in dist/rc_*.txt; do
+              [ -f "$f" ] || continue
+              echo "- $(basename "$f"): rc=$(cat "$f")"
+            done
+          } > dist/README.md
+          cat dist/README.md
+          ls -la dist
+
+      - name: 发布 Release（公开可下载）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="accept-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --title "Mac 验收 #${GITHUB_RUN_NUMBER}" \
+            --notes-file dist/README.md \
+            dist/*
