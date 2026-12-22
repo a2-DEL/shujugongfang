@@ -190,34 +190,53 @@ PYEOF
 
   collect)
     ARCH="${ARCH:?}"
-    {
-        echo "数据工坊 · macOS 真机验收结论（$ARCH）"
-        echo "时间: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
-        echo "机器: $(uname -m) / macOS $(sw_vers -productVersion 2>/dev/null || echo '?')"
-        echo "芯片: $(sysctl -n machdep.cpu.brand_string 2>/dev/null || echo '?')"
-        echo "Python: $("$PY" --version 2>&1)"
-        echo
-        for s in selfcheck matrix ui build; do
-            f="$OUT/step_$s.rc"
-            if [ -f "$f" ] && [ "$(cat "$f")" = "0" ]; then
-                echo "  [PASS] $s"
-            else
-                echo "  [FAIL] $s"
-            fi
-        done
-        if [ -f "$OUT/step_build.rc" ] && [ "$(cat "$OUT/step_build.rc")" = "0" ] \
-           && [ -f "$OUT/step_selfcheck.rc" ] && [ "$(cat "$OUT/step_selfcheck.rc")" = "0" ] \
-           && [ -f "$OUT/step_matrix.rc" ] && [ "$(cat "$OUT/step_matrix.rc")" = "0" ] \
-           && [ -f "$OUT/step_ui.rc" ] && [ "$(cat "$OUT/step_ui.rc")" = "0" ]; then
-            echo
-            echo "结论: 全部通过 —— 可以外发（首次打开未签名 .app 需 右键→打开 或 xattr -dr com.apple.quarantine）"
-        else
-            echo
-            echo "结论: 未通过 —— 禁止外发（四步必须全 PASS 且打包成功）"
-        fi
-    } > "$OUT/verdict_${ARCH}.txt"
-    cp -f "$OUT/verdict_${ARCH}.txt" "$OUT/logs/验收结论.txt"
-    cat "$OUT/verdict_${ARCH}.txt"
+    "$PY" - "$ARCH" "$OUT" <<'PYEOF'
+import os, platform, subprocess, sys, time
+arch = sys.argv[1]; out = sys.argv[2]
+def sh(cmd):
+    try:
+        return subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=20).stdout.strip() or '?'
+    except Exception:
+        return '?'
+def rc(name):
+    try:
+        return open(os.path.join(out, 'step_%s.rc' % name)).read().strip()
+    except Exception:
+        return 'missing'
+L = []
+L.append('数据工坊 · macOS 真机验收结论（%s）' % arch)
+L.append('时间: ' + time.strftime('%Y-%m-%d %H:%M:%S UTC', time.gmtime()))
+L.append('机器: %s / macOS %s' % (platform.machine(), sh('sw_vers -productVersion')))
+L.append('芯片: ' + sh('sysctl -n machdep.cpu.brand_string'))
+L.append('Python: ' + sys.version.split()[0])
+L.append('')
+for s in ['selfcheck', 'matrix', 'probe', 'ui', 'build']:
+    L.append('  [%s] %s' % ('PASS' if rc(s) == '0' else 'FAIL', s))
+L.append('')
+if all(rc(s) == '0' for s in ['selfcheck', 'matrix', 'ui', 'build']):
+    L.append('结论: 全部通过 —— 可以外发（首次打开未签名 .app 需 右键→打开 或 xattr -dr com.apple.quarantine）')
+else:
+    L.append('结论: 未通过 —— 禁止外发（四步必须全 PASS 且打包成功）')
+L.append('')
+L.append('--- 诊断 ---')
+try:
+    L.append('OUT 内容: ' + ', '.join(sorted(os.listdir(out))))
+except Exception as e:
+    L.append('OUT 读取失败: %r' % (e,))
+txt = '\n'.join(L) + '\n'
+try:
+    with open(os.path.join(out, 'verdict_%s.txt' % arch), 'w', encoding='utf-8') as f:
+        f.write(txt)
+    os.makedirs(os.path.join(out, 'logs'), exist_ok=True)
+    with open(os.path.join(out, 'logs', '验收结论.txt'), 'w', encoding='utf-8') as f:
+        f.write(txt)
+    print(txt)
+    sys.exit(0)
+except Exception as e:
+    print('collect failed: %r' % (e,))
+    sys.exit(1)
+PYEOF
+    exit $?
     ;;
 
   *)

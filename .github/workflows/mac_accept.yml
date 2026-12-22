@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # 2026-12-22: aka.doubaocdn.com 短链与 p9-flow-sign.byteimg.com 签名直链在 GitHub runner 上均超时（run #5/#6）；改由云主机转存至 qu.ax（30 天有效期，2027-01-21 过期），下载时必须带 Referer
+  # 2026-12-22: aka.doubaocdn.com 短链与 p9-flow-sign.byteimg.com 签名直链在 GitHub runner 上均超时（run #5/#6）；改由云主机转存至 qu.ax（30 天有效期，2027-01-21 过期），下载时必须带 Referer。run #7 Intel 实测 2 秒下完、全部测试与 .app 打包 PASS。
   KIT_URL: "https://qu.ax/x/fF0Ku.gz"
   KIT_REFERER: "https://qu.ax/fF0Ku"
   KIT_SHA256: 5e8351d4363d4c5ce4e3ef0333a69f697bdf25a7d2316a065f4bdc34034565bb
@@ -94,6 +94,12 @@ jobs:
           "$PYBIN" -c "import tkinter; print('TkVersion', tkinter.TkVersion)"
           echo "PYBIN=$PYBIN" >> "$GITHUB_ENV"
 
+      - name: "2b · pip 缓存"
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/pip
+          key: pip-${{ matrix.arch }}-v1
+
       - name: "3 · 安装依赖（requirements.txt）"
         run: |
           set -euo pipefail
@@ -125,12 +131,14 @@ jobs:
         if: always()
         run: |
           OUT="$DW_OUT"
+          mkdir -p "$OUT"
           for z in "$DW_WORK/数据工坊/build/release"/数据工坊_v1.1.0_macos_*.zip; do
-            [ -f "$z" ] && cp -f "$z" "$OUT/shujugongfang_v1.1.0_macos_${ARCH}.zip"
+            if [ -f "$z" ]; then cp -f "$z" "$OUT/shujugongfang_v1.1.0_macos_${ARCH}.zip"; fi
           done
           ls -la "$OUT" || true
           ls -la "$OUT/logs" || true
-          (cd "$OUT" && zip -qry "logs_${ARCH}.zip" logs verdict_${ARCH}.txt) || true
+          ( cd "$OUT" && zip -qry "logs_${ARCH}.zip" logs verdict_${ARCH}.txt step_*.rc 2>/dev/null \
+              || zip -qry "logs_${ARCH}.zip" logs 2>/dev/null || true )
           ls -la "$OUT"
 
       - name: "7 · 上传产物（Actions artifact）"
@@ -147,8 +155,12 @@ jobs:
         run: |
           if [ -f "$DW_OUT/verdict_${ARCH}.txt" ] && grep -q '全部通过' "$DW_OUT/verdict_${ARCH}.txt"; then
             echo "验收通过（${ARCH}）"
+            cat "$DW_OUT/verdict_${ARCH}.txt"
             exit 0
           fi
+          echo "--- verdict debug ---"
+          ls -la "$DW_OUT" || true
+          cat "$DW_OUT/verdict_${ARCH}.txt" 2>/dev/null || echo "(verdict 文件不存在)"
           echo "::error::macOS 验收未通过（${ARCH}），看 4a~4d 哪个步骤标红"
           exit 1
 
@@ -167,17 +179,16 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p flat
+          shopt -s nullglob
           for d in dist/accept-*; do
             [ -d "$d" ] || continue
             arch="${d#dist/accept-}"
             echo "== $arch =="
-            [ -f "$d/verdict_${arch}.txt" ] && cp "$d/verdict_${arch}.txt" "flat/verdict_${arch}.txt"
-            cp "$d/logs_${arch}.zip" "flat/logs_${arch}.zip" 2>/dev/null || true
-            for z in "$d"/shujugongfang_v1.1.0_macos_*.zip; do
-              [ -f "$z" ] && cp "$z" flat/
+            for f in "$d/verdict_${arch}.txt" "$d/logs_${arch}.zip" "$d"/shujugongfang_v1.1.0_macos_*.zip; do
+              if [ -f "$f" ]; then cp "$f" flat/; fi
             done
           done
-          ls -la flat
+          ls -la flat || true
 
       - name: 生成说明
         run: |
@@ -187,8 +198,8 @@ jobs:
             echo "- 触发：${{ github.event_name }} · 提交 \`${GITHUB_SHA}\`"
             echo "- 时间：$(date -u '+%Y-%m-%d %H:%M UTC')"
             echo
+            shopt -s nullglob
             for f in flat/verdict_*.txt; do
-              [ -f "$f" ] || continue
               echo "## $(basename "$f")"
               echo '```'
               cat "$f"
@@ -203,7 +214,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if ! ls flat/verdict_*.txt >/dev/null 2>&1 && ! ls flat/shujugongfang_*.zip >/dev/null 2>&1; then
+          shopt -s nullglob
+          files=(flat/verdict_*.txt flat/shujugongfang_*.zip flat/logs_*.zip)
+          if [ ${#files[@]} -eq 0 ]; then
             echo "没有验收产物（Mac 任务在早期步骤就失败），跳过发布 Release，避免产生空壳 Release"
             exit 0
           fi
