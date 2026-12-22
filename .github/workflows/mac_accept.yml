@@ -41,12 +41,12 @@ jobs:
       run:
         shell: bash
     env:
-      DW_WORK: ${{ runner.temp }}/dw
-      DW_OUT: ${{ runner.temp }}/out
       ARCH: ${{ matrix.arch }}
     steps:
       - name: "0 · 机器信息"
         run: |
+          echo "DW_WORK=$RUNNER_TEMP/dw" >> "$GITHUB_ENV"
+          echo "DW_OUT=$RUNNER_TEMP/out" >> "$GITHUB_ENV"
           sw_vers
           uname -a
           echo "arch=$(uname -m)"
