@@ -67,7 +67,9 @@ jobs:
           mkdir -p "$DW_WORK" && cd "$DW_WORK"
           URL="${KIT_URL_IN:-$KIT_URL}"
           echo "kit: $URL"
-          curl -fL --retry 3 --retry-delay 5 -o kit.tar.gz "$URL"
+          curl -fL --connect-timeout 20 --max-time 240 --retry 5 --retry-delay 5 \
+            --retry-all-errors --speed-limit 20000 --speed-time 30 \
+            -o kit.tar.gz "$URL"
           echo "$KIT_SHA256  kit.tar.gz" | shasum -a 256 -c -
           tar -xzf kit.tar.gz
           ls -la "$DW_WORK"
@@ -79,7 +81,8 @@ jobs:
         run: |
           set -euo pipefail
           PKG="$RUNNER_TEMP/python-${PY_PKG_VER}-macos11.pkg"
-          curl -fL --retry 3 --retry-delay 5 -o "$PKG" \
+          curl -fL --connect-timeout 20 --max-time 300 --retry 5 --retry-delay 5 \
+            --retry-all-errors -o "$PKG" \
             "https://www.python.org/ftp/python/${PY_PKG_VER}/python-${PY_PKG_VER}-macos11.pkg"
           ls -lh "$PKG"
           sudo installer -pkg "$PKG" -target /
