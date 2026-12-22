@@ -19,7 +19,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  KIT_URL: https://aka.doubaocdn.com/s/RUB8RJiusk
+  # 2026-12-22: 短链 aka.doubaocdn.com 在 GitHub runner 上不可达（run #4/#5 卡死）；改用短链 302 直达的字节公开 CDN 签名地址（有效期约 7 天，到期 2026-12-29 UTC），海外多国实测可达
+  KIT_URL: "https://p9-flow-sign.byteimg.com/tos-cn-i-ik7evvg4ik/d8ea6ed65d42456eae9801def3a0b517~tplv-a9rns2rl98-image.image?lk3s=8e244e95&rcl=2026122217443493248F063A49E500BBEC&rrcfp=8e352457&x-expires=1798549196&x-signature=afsQ0iby6XSGE0ouI7IwWfpm43A%3D"
   KIT_SHA256: 5e8351d4363d4c5ce4e3ef0333a69f697bdf25a7d2316a065f4bdc34034565bb
 
 jobs:
@@ -81,8 +82,7 @@ jobs:
         run: |
           set -euo pipefail
           PKG="$RUNNER_TEMP/python-${PY_PKG_VER}-macos11.pkg"
-          curl -fL --connect-timeout 20 --max-time 300 --retry 5 --retry-delay 5 \
-            --retry-all-errors -o "$PKG" \
+          curl -fL --retry 3 --retry-delay 5 -o "$PKG" \
             "https://www.python.org/ftp/python/${PY_PKG_VER}/python-${PY_PKG_VER}-macos11.pkg"
           ls -lh "$PKG"
           sudo installer -pkg "$PKG" -target /
@@ -200,6 +200,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          if ! ls flat/verdict_*.txt >/dev/null 2>&1 && ! ls flat/shujugongfang_*.zip >/dev/null 2>&1; then
+            echo "没有验收产物（Mac 任务在早期步骤就失败），跳过发布 Release，避免产生空壳 Release"
+            exit 0
+          fi
           TAG="accept-${GITHUB_RUN_NUMBER}"
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
             --title "Mac 验收 #${GITHUB_RUN_NUMBER}" \
