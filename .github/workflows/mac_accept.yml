@@ -3,6 +3,12 @@ name: Mac 验收（数据工坊 v1.1.0）
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'mac_installer/**'
+      - '.github/RUNNOTE.md'
+      - '.github/workflows/mac_accept.yml'
+      - '.github/workflows/mac_installer.yml'
+      - 'README.md'
   workflow_dispatch:
     inputs:
       kit_url:
