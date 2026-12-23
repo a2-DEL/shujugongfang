@@ -322,7 +322,7 @@ on run
             exit repeat
         end if
         if gAuto then error "launch failed openErr=" & openErr
-        set btn to my uiDialog("「数据工坊」已经装进「应用程序」，但第一次打开被系统的安全设置拦住了。" & return & return & "放行一次就好，步骤如下：" & return "1. 点下面的「打开系统设置」" & return "2. 在「隐私与安全性」里往下滚，找到关于 数据工坊 的提示，点「仍要打开」，输入开机密码确认" & return "3. 回到这里点「重试打开」" & return & return & "（也可以打开「应用程序」，右键 数据工坊 → 打开）", {"退出", "重试打开", "打开系统设置"}, "打开系统设置", "退出", 0)
+        set btn to my uiDialog("「数据工坊」已经装进「应用程序」，但第一次打开被系统的安全设置拦住了。" & return & return & "放行一次就好，步骤如下：" & return & "1. 点下面的「打开系统设置」" & return & "2. 在「隐私与安全性」里往下滚，找到关于 数据工坊 的提示，点「仍要打开」，输入开机密码确认" & return & "3. 回到这里点「重试打开」" & return & return & "（也可以打开「应用程序」，右键 数据工坊 → 打开）", {"退出", "重试打开", "打开系统设置"}, "打开系统设置", "退出", 0)
         if btn is "退出" then return
         if btn is "打开系统设置" then
             try
@@ -473,7 +473,7 @@ on downloadPkg(pkgURL, dlFile, expectSize, sizeText)
             set errTail to do shell script "tail -n 2 " & quoted form of (WORK_DIR & "/curl.log") & " 2>/dev/null || true"
         end try
         if gAuto then error "download failed rc=" & rc & " log=" & errTail
-        set btn to my uiDialog("下载没有成功（错误代码 " & rc & "）。" & return & return & "可能的原因：" & return "· 网络连不上 GitHub，或中途断开（国内访问 GitHub 有时会慢）" & return "· 电脑休眠或断网" & return & return & "可以点「再试一次」；或者点「用浏览器下载」，下载好 zip 后把它和安装器放在同一个文件夹，再双击安装器。", {"退出", "用浏览器下载", "再试一次"}, "再试一次", "退出", 0)
+        set btn to my uiDialog("下载没有成功（错误代码 " & rc & "）。" & return & return & "可能的原因：" & return & "· 网络连不上 GitHub，或中途断开（国内访问 GitHub 有时会慢）" & return & "· 电脑休眠或断网" & return & return & "可以点「再试一次」；或者点「用浏览器下载」，下载好 zip 后把它和安装器放在同一个文件夹，再双击安装器。", {"退出", "用浏览器下载", "再试一次"}, "再试一次", "退出", 0)
         if btn is "再试一次" then
             set retryAgain to true
         else if btn is "用浏览器下载" then
