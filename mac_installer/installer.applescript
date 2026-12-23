@@ -252,7 +252,7 @@ on run
     end try
     set replacedFlag to 0
     if hasOld is "yes" then
-        set btn to my uiDialog("检测到「应用程序」里已经装有「数据工坊」。" & return & return & "继续将把旧版本替换为 v" & VER & "（个人数据与设置不受影响）。", {"退出", "替换安装"}, "替换安装", "退出", 1)
+        set btn to my uiDialog("检测到「应用程序」里已经装有「数据工坊」。」" & return & return & "继续将把旧版本替换为 v" & VER & "（个人数据与设置不受影响）。", {"退出", "替换安装"}, "替换安装", "退出", 1)
         if btn is "退出" then return
         set replacedFlag to 1
     end if
@@ -400,7 +400,7 @@ on sha256Of(p)
 end sha256Of
 
 on mbText(n)
-    return do shell script "echo 'scale=1; " & (n as text) & " / 1048576' | bc"
+    return (do shell script "echo 'scale=1; " & (n as text) & " / 1048576' | bc") & " MB"
 end mbText
 
 on readProgress(dlFile, expectSize)
