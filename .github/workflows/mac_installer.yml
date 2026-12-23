@@ -51,7 +51,7 @@ jobs:
           cd "$RUNNER_TEMP/kit"
           curl -fL -A 'Mozilla/5.0' -e "$KIT_REFERER" -H 'Accept: */*' --connect-timeout 20 --max-time 300 --retry 3 -o kit.tar.gz "$KIT_URL" || true
           tar -xzf kit.tar.gz 2>/dev/null || true
-          ICNS="$(find "$RUNNER_TEMP/kit" -maxdepth 4 -name 'app.icns' | head -1 || true)"
+          ICNS="$(find "$RUNNER_TEMP/kit" -maxdepth 6 -name 'app.icns' | head -1 || true)"
           echo "ICNS=$ICNS" >> "$GITHUB_ENV"
           echo "icns=$ICNS"
 
@@ -61,6 +61,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/logs"
           exec > >(tee "$RUNNER_TEMP/logs/step2.log") 2>&1
           ICNS="$ICNS" bash mac_installer/build_installer.sh
+          lipo -archs "mac_installer/out/数据工坊安装器.app/Contents/MacOS/applet" || true
 
       - name: "3 · 自测 A：源码脚本（在线下载路径）"
         timeout-minutes: 15
@@ -101,12 +102,19 @@ jobs:
           grep -q 'source=download' /tmp/sjgf_installer/autotest.log
           grep -q 'replaced=1' /tmp/sjgf_installer/autotest.log
 
-      - name: "5 · 上传安装器产物"
+      - name: "5 · 整理安装器产物（ASCII 名，避免 artifact 乱码）"
+        if: matrix.arch == 'x86_64'
+        run: |
+          set -euo pipefail
+          cp "mac_installer/out/数据工坊_Mac安装器.zip" "mac_installer/out/sjgf_mac_installer.zip"
+          ls -la mac_installer/out
+
+      - name: "5b · 上传安装器产物"
         if: matrix.arch == 'x86_64'
         uses: actions/upload-artifact@v4
         with:
           name: mac-installer
-          path: mac_installer/out/数据工坊_Mac安装器.zip
+          path: mac_installer/out/sjgf_mac_installer.zip
           if-no-files-found: error
           retention-days: 30
 
@@ -142,6 +150,13 @@ jobs:
           name: mac-installer
           path: flat
 
+      - name: 恢复中文文件名
+        run: |
+          set -euo pipefail
+          ls -la flat
+          cp flat/sjgf_mac_installer.zip "flat/数据工坊_Mac安装器.zip"
+          ls -la flat
+
       - name: 生成说明
         run: |
           {
@@ -170,10 +185,11 @@ jobs:
           set -euo pipefail
           TAG="mac-installer-v1"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" flat/数据工坊_Mac安装器.zip flat/README.md --clobber --repo "$GITHUB_REPOSITORY"
+            gh release upload "$TAG" "flat/数据工坊_Mac安装器.zip" flat/README.md --clobber --repo "$GITHUB_REPOSITORY"
+            gh release delete-asset "$TAG" "_Mac.zip" --yes --repo "$GITHUB_REPOSITORY" || true
           else
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
               --title "数据工坊 Mac 安装助手（v1.1.0）" \
               --notes-file flat/README.md \
-              flat/数据工坊_Mac安装器.zip flat/README.md
+              "flat/数据工坊_Mac安装器.zip" flat/README.md
           fi
