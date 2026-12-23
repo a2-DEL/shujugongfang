@@ -203,4 +203,3 @@ jobs:
               --notes "GitHub 托管真 Mac（macos-15-intel / Intel）上，安装器弹窗每一步的真实屏幕截图，由 .github/workflows/mac_installer_shots.yml 生成。" \
               "$RUNNER_TEMP/installer_shots.zip"
           fi
-export PLACEHOLDER_NEVER
