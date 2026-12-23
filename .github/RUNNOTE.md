@@ -5,4 +5,5 @@
 - run #9：Intel 第三次全流程 PASS，Release `accept-9` 已发布；arm64（macos-15）第三次未分到 runner。
 - run #10：尝试 `macos-14` 标签，GitHub 报不支持（macOS 14 镜像 2026-11-02 已退役）。
 - run #11（push）、#12（定时）：Intel 继续全成功（accept-11 / accept-12）；arm64（macos-15）15 分钟后报 “The job was not acquired by Runner of type hosted even after multiple attempts” 被取消——macos-15 的 Apple Silicon 池一直没容量。
-- run #13：arm64 改用 `macos-26`（GA 的标准 arm64 镜像，`macos-latest` 等价标签），并把 concurrency 改为 cancel-in-progress: false，避免定时任务把手动触发的 run 取消。
+- run #13（提交 `7f2de4a`）：arm64 改用 `macos-26`，两台机器 **立即分到 runner**；arm64（macos-26 / Apple M1 Virtual / macOS 26.7.3）5 分 14 秒全绿：自检 PASS、141/141、探针 OK、界面 21/21（63.7s）、打包 `.app` PASS（3974 文件，194.6MB）；Intel（macos-15-intel / i7-8700B / macOS 15.8.3）自检 PASS、141/141、界面 21/21（89.5s）、打包 PASS（3810 文件，160.9MB）。Release **accept-13** 已发布，含两份 `.app` zip、两份日志、两份 verdict。
+- accept-13 之后：关闭每 3 小时定时重试（已达标），保留 push 与手动触发。
