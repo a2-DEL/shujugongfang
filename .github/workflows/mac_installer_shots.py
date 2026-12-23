@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
-"""把 mac_installer/installer.applescript 改造成「截图版」：
-   SJGF_SHOT=1 时，每个 uiDialog 弹窗显示 2 秒、后台 1.3 秒时 screencapture 一张 PNG 后自动按默认按钮继续；
-   下载进度弹窗在进度 >=1% 时截一张。仅用于 CI 里在真 Mac 上拍界面截图，不改变正式脚本。
+"""把 mac_installer/installer.applescript 改造成「截图版」（只用于 CI 拍界面截图，不改正式脚本）。
+
+SJGF_SHOT=1 时：
+  - 每个 uiDialog 不再自己弹窗阻塞，而是写一个独立 osascript 小脚本 → 子进程弹窗 →
+    1.6 秒后 screencapture 截图 → 3.2 秒后 kill 掉，主流程按默认按钮继续；
+  - 下载进度弹窗在进度 >=1% 时截一张。
 用法: python3 shot_patch.py <in.applescript> <out.applescript>
 """
 import pathlib
@@ -50,62 +53,117 @@ rep(
     "            if (sp as text) is not \"\" then set gShotPrefix to (sp as text)\n"
     "        end if\n"
     "    end try\n"
-    "    if not gAuto then\n"
+    "    if (not gAuto) and (not gShot) then\n"
     "        try\n"
     "            activate\n"
     "        end try\n"
     "    end if\n",
 )
 
-new_ui = (
-    "on uiDialog(theText, btnList, defaultBtn, cancelBtn, iconNum)\n"
-    "    if gAuto then return defaultBtn\n"
-    "    set iconVal to note\n"
-    "    if iconNum is 0 then set iconVal to stop\n"
-    "    if iconNum is 2 then set iconVal to caution\n"
-    "    if gShot then\n"
-    "        set gShotN to gShotN + 1\n"
-    "        set shotFile to gShotDir & \"/\" & gShotPrefix & \"_\" & my pad2(gShotN) & \".png\"\n"
-    "        try\n"
-    "            do shell script \"( sleep 1.3; /usr/sbin/screencapture -x \" & quoted form of shotFile & \" ) > /dev/null 2>&1 < /dev/null &\"\n"
-    "        end try\n"
-    "        if cancelBtn is \"\" then\n"
-    "            display dialog theText buttons btnList default button defaultBtn with title APP_TITLE with icon iconVal giving up after 2\n"
-    "        else\n"
-    "            display dialog theText buttons btnList default button defaultBtn cancel button cancelBtn with title APP_TITLE with icon iconVal giving up after 2\n"
-    "        end if\n"
-    "        delay 0.5\n"
-    "        return defaultBtn\n"
-    "    end if\n"
-    "    if cancelBtn is \"\" then\n"
-    "        set dlg to display dialog theText buttons btnList default button defaultBtn with title APP_TITLE with icon iconVal\n"
-    "    else\n"
-    "        set dlg to display dialog theText buttons btnList default button defaultBtn cancel button cancelBtn with title APP_TITLE with icon iconVal\n"
-    "    end if\n"
-    "    return button returned of dlg\n"
-    "end uiDialog\n"
-    "\n"
-    "on pad2(n)\n"
-    "    if n < 10 then return \"0\" & (n as text)\n"
-    "    return (n as text)\n"
-    "end pad2\n"
-)
+new_ui = r'''on uiDialog(theText, btnList, defaultBtn, cancelBtn, iconNum)
+    if gAuto then return defaultBtn
+    if gShot then
+        set gShotN to gShotN + 1
+        set nn to my pad2(gShotN)
+        set shotFile to gShotDir & "/" & gShotPrefix & "_" & nn & ".png"
+        set srcFile to gShotDir & "/" & gShotPrefix & "_" & nn & ".applescript"
+        set src to "display dialog \"" & my escAS(theText) & "\" buttons {"
+        repeat with i from 1 to (count of btnList)
+            if i > 1 then set src to src & ", "
+            set src to src & "\"" & my escAS(item i of btnList) & "\""
+        end repeat
+        set src to src & "} default button \"" & my escAS(defaultBtn) & "\""
+        if cancelBtn is not "" then set src to src & " cancel button \"" & my escAS(cancelBtn) & "\""
+        set src to src & " with title \"" & my escAS(APP_TITLE) & "\" with icon " & my iconWord(iconNum)
+        my writeText(srcFile, src)
+        try
+            do shell script "osascript " & quoted form of srcFile & " > /dev/null 2>&1 & AP=$!; ( sleep 1.6; /usr/sbin/screencapture -x " & quoted form of shotFile & " ) > /dev/null 2>&1 & SP=$!; sleep 3.2; kill $AP $SP 2>/dev/null; true"
+        end try
+        delay 0.3
+        return defaultBtn
+    end if
+    set iconVal to note
+    if iconNum is 0 then set iconVal to stop
+    if iconNum is 2 then set iconVal to caution
+    if cancelBtn is "" then
+        set dlg to display dialog theText buttons btnList default button defaultBtn with title APP_TITLE with icon iconVal
+    else
+        set dlg to display dialog theText buttons btnList default button defaultBtn cancel button cancelBtn with title APP_TITLE with icon iconVal
+    end if
+    return button returned of dlg
+end uiDialog
+
+on iconWord(iconNum)
+    if iconNum is 0 then return "stop"
+    if iconNum is 2 then return "caution"
+    return "note"
+end iconWord
+
+on pad2(n)
+    if n < 10 then return "0" & (n as text)
+    return (n as text)
+end pad2
+
+on escAS(t)
+    set s to t as text
+    set oldD to AppleScript's text item delimiters
+    set AppleScript's text item delimiters to "\\"
+    set parts to text items of s
+    set AppleScript's text item delimiters to "\\\\"
+    set s to parts as text
+    set AppleScript's text item delimiters to "\""
+    set parts to text items of s
+    set AppleScript's text item delimiters to "\\\""
+    set s to parts as text
+    set AppleScript's text item delimiters to oldD
+    return s
+end escAS
+
+on writeText(p, s)
+    try
+        set f to (POSIX file p)
+        set fh to open for access f with write permission
+        set eof of fh to 0
+        write s to fh as «class utf8»
+        close access fh
+        return true
+    on error
+        try
+            close access (POSIX file p)
+        end try
+        return false
+    end try
+end writeText
+'''
 m = re.search(r"on uiDialog\(.*?\nend uiDialog\n", src, flags=re.S)
 assert m, 'uiDialog handler not found'
 src = src[:m.start()] + new_ui + src[m.end():]
 
-rep(
-    '                set dlg to display dialog msg buttons {"取消下载"} default button "取消下载" with title APP_TITLE with icon note giving up after 2\n',
-    "                if gShot and (not gDlShotDone) and pct >= 1 then\n"
-    "                    set gDlShotDone to true\n"
-    "                    set gShotN to gShotN + 1\n"
-    "                    set shotFile to gShotDir & \"/\" & gShotPrefix & \"_\" & my pad2(gShotN) & \".png\"\n"
-    "                    try\n"
-    "                        do shell script \"( sleep 1.2; /usr/sbin/screencapture -x \" & quoted form of shotFile & \" ) > /dev/null 2>&1 < /dev/null &\"\n"
-    "                    end try\n"
-    "                end if\n"
-    '                set dlg to display dialog msg buttons {"取消下载"} default button "取消下载" with title APP_TITLE with icon note giving up after 2\n',
+key = '                set dlg to display dialog msg buttons {"取消下载"} default button "取消下载" with title APP_TITLE with icon note giving up after 2\n'
+i = src.index(key)
+tail = '                end try\n            end if\n'
+j = src.index(tail, i) + len(tail)
+new_block = (
+    '                if gShot then\n'
+    '                    if (not gDlShotDone) and (pct >= 1) then\n'
+    '                        set gDlShotDone to true\n'
+    '                        my uiDialog(msg, {"取消下载"}, "取消下载", "", 1)\n'
+    '                    end if\n'
+    '                else\n'
+    '                    set dlg to display dialog msg buttons {"取消下载"} default button "取消下载" with title APP_TITLE with icon note giving up after 2\n'
+    '                    try\n'
+    '                        if (gave up of dlg) is false then\n'
+    '                            if (button returned of dlg) is "取消下载" then\n'
+    '                                set cancelled to true\n'
+    '                                exit repeat\n'
+    '                            end if\n'
+    '                        end if\n'
+    '                    end try\n'
+    '                end if\n'
+    '            end if\n'
 )
+src = src[:i] + new_block + src[j:]
+assert src.count(key) == 1
 
 out_path.parent.mkdir(parents=True, exist_ok=True)
 out_path.write_text(src, encoding='utf-8')

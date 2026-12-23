@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/mac_installer_shots.yml'
+      - '.github/workflows/mac_installer_shots.py'
   workflow_dispatch:
 
 permissions:
@@ -22,7 +23,7 @@ jobs:
   shots:
     name: "真 Mac 分步截图（macos-15-intel）"
     runs-on: macos-15-intel
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -64,7 +65,34 @@ jobs:
           grep -c 'gShot' "$RUNNER_TEMP/shot_app/installer_shot.applescript"
           ls -la "$APP/Contents/MacOS/"
 
+      - name: "2b · 探针：osascript 弹窗 + 截屏（诊断，失败不拦）"
+        continue-on-error: true
+        run: |
+          mkdir -p "$SHOTS/probe"
+          {
+            echo "when=$(date -u '+%H:%M:%S')"
+            echo "[1] osascript display dialog giving up after 2"
+            T0=$(date +%s)
+            perl -e 'alarm 12; exec @ARGV' osascript -e 'display dialog "探针：数据工坊安装器" giving up after 2' > /dev/null 2>&1
+            echo "rc=$? elapsed=$(( $(date +%s) - T0 ))s"
+            echo "[2] screencapture"
+            T0=$(date +%s)
+            perl -e 'alarm 12; exec @ARGV' /usr/sbin/screencapture -x "$SHOTS/probe/probe_full.png" > /dev/null 2>&1
+            echo "rc=$? elapsed=$(( $(date +%s) - T0 ))s"
+            echo "[3] 子进程 osascript 弹窗 -> 截屏 -> kill"
+            printf '%s\n' 'display dialog "探针2：子进程弹窗" buttons {"好"} default button "好" with title "探针"' > "$RUNNER_TEMP/probe.applescript"
+            osascript "$RUNNER_TEMP/probe.applescript" > /dev/null 2>&1 &
+            PP=$!
+            sleep 1.6
+            perl -e 'alarm 10; exec @ARGV' /usr/sbin/screencapture -x "$SHOTS/probe/probe_dialog.png" > /dev/null 2>&1
+            echo "capture rc=$?"
+            kill $PP 2>/dev/null || true
+            ls -la "$SHOTS/probe/" || true
+          } > "$SHOTS/probe/probe.txt" 2>&1 || true
+          cat "$SHOTS/probe/probe.txt" || true
+
       - name: "3 · 第 1 遍：在线下载路径（检测 → 下载进度 → 准备安装 → 完成）"
+        timeout-minutes: 7
         run: |
           set -eu
           SHOTAPP="$RUNNER_TEMP/shot_app/数据工坊安装器.app"
@@ -73,25 +101,33 @@ jobs:
           if [ -w /Applications ]; then DEST=/Applications; else DEST="$RUNNER_TEMP/demoApps"; fi
           echo "DEST=$DEST"
           echo "$DEST" > "$RUNNER_TEMP/dest.txt"
+          T0=$(date +%s)
           SJGF_SHOT=1 SJGF_SHOT_DIR="$SHOTS/run1" SJGF_SHOT_PREFIX="step" SJGF_AUTOTEST_DEST="$DEST" "$EXE" || echo "run1 exit=$?"
+          echo "run1 elapsed=$(( $(date +%s) - T0 ))s"
           pkill -f 'Contents/MacOS/数据工坊' 2>/dev/null || true
           sleep 1
           ls -la "$SHOTS/run1"
           cp -f "/tmp/sjgf_installer/shujugongfang_v1.1.0_macos_x86_64.zip" "$RUNNER_TEMP/shot_app/数据工坊_v1.1.0_macos_x86_64.zip" || true
 
       - name: "4 · 第 2 遍：已装过 → 替换安装 + 同目录 zip"
+        if: always()
+        timeout-minutes: 7
         run: |
           set -eu
           SHOTAPP="$RUNNER_TEMP/shot_app/数据工坊安装器.app"
           EXE="$SHOTAPP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$SHOTAPP/Contents/Info.plist")"
-          DEST="$(cat "$RUNNER_TEMP/dest.txt")"
+          DEST="$(cat "$RUNNER_TEMP/dest.txt" 2>/dev/null || echo /Applications)"
           rm -rf "$SHOTS/run2"; mkdir -p "$SHOTS/run2"
+          T0=$(date +%s)
           SJGF_SHOT=1 SJGF_SHOT_DIR="$SHOTS/run2" SJGF_SHOT_PREFIX="step" SJGF_AUTOTEST_DEST="$DEST" "$EXE" || echo "run2 exit=$?"
+          echo "run2 elapsed=$(( $(date +%s) - T0 ))s"
           pkill -f 'Contents/MacOS/数据工坊' 2>/dev/null || true
           sleep 1
           ls -la "$SHOTS/run2"
 
       - name: "5 · 系统授权密码框（真实触发一次「with administrator privileges」）"
+        if: always()
+        timeout-minutes: 4
         run: |
           set -eu
           mkdir -p "$RUNNER_TEMP/auth"
@@ -100,13 +136,15 @@ jobs:
           AEXE="$RUNNER_TEMP/auth/数据工坊安装器.app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$RUNNER_TEMP/auth/数据工坊安装器.app/Contents/Info.plist")"
           "$AEXE" > /dev/null 2>&1 &
           sleep 4
-          screencapture -x "$SHOTS/auth.png" || true
+          perl -e 'alarm 10; exec @ARGV' /usr/sbin/screencapture -x "$SHOTS/auth.png" || true
           sleep 1
           pkill -f "$RUNNER_TEMP/auth/数据工坊安装器.app" 2>/dev/null || true
           pkill -f 'auth/数据工坊安装器' 2>/dev/null || true
           ls -la "$SHOTS"
 
       - name: "6 · 首次打开被 Gatekeeper 拦截（加隔离属性后双击）"
+        if: always()
+        timeout-minutes: 4
         run: |
           set -eu
           GK="$RUNNER_TEMP/gk"; rm -rf "$GK"; mkdir -p "$GK"
@@ -115,13 +153,28 @@ jobs:
           xattr -l "$GK/数据工坊安装器.app" | head -3 || true
           open "$GK/数据工坊安装器.app" || true
           sleep 6
-          screencapture -x "$SHOTS/gatekeeper.png" || true
+          perl -e 'alarm 10; exec @ARGV' /usr/sbin/screencapture -x "$SHOTS/gatekeeper.png" || true
           echo "--- 进程检查（应没有安装器在跑） ---"
           pgrep -fl "数据工坊安装器" || true
           killall CoreServicesUIAgent 2>/dev/null || true
           sleep 1
 
-      - name: "7 · 打包并发布到 Release installer-shots"
+      - name: "7 · 清理进程 + 写诊断信息"
+        if: always()
+        run: |
+          pkill -f '数据工坊安装器' 2>/dev/null || true
+          pkill -f 'osascript' 2>/dev/null || true
+          pkill -f 'Contents/MacOS/数据工坊' 2>/dev/null || true
+          {
+            echo "when=$(date -u '+%F %T')"
+            echo "== /Applications writable =="; [ -w /Applications ] && echo yes || echo no
+            echo "== shots =="; ls -laR "$SHOTS" 2>/dev/null || true
+            echo "== /tmp/sjgf_installer =="; ls -la /tmp/sjgf_installer 2>/dev/null || true
+            echo "== ps =="; ps aux | grep -E '数据工坊|osascript|screencapture' | grep -v grep || true
+          } > "$SHOTS/diag.txt" 2>&1 || true
+          cat "$SHOTS/diag.txt" || true
+
+      - name: "8 · 打包并发布到 Release installer-shots"
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
