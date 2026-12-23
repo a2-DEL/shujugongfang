@@ -1,0 +1,149 @@
+name: Mac 安装助手（构建 + 真机自测 + 发布）
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'mac_installer/**'
+      - '.github/workflows/mac_installer.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mac-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  KIT_URL: "https://qu.ax/x/fF0Ku.gz"
+  KIT_REFERER: "https://qu.ax/fF0Ku"
+
+jobs:
+  build:
+    name: "${{ matrix.label }} · 构建与自测"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: "macOS x86_64 (macos-15-intel)"
+            runner: macos-15-intel
+            arch: x86_64
+            required: true
+          - label: "macOS 26 arm64 (macos-26)"
+            runner: macos-26
+            arch: arm64
+            required: false
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: ${{ !matrix.required }}
+    timeout-minutes: 60
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: "1 · 取应用图标（从验收包）"
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/kit"
+          cd "$RUNNER_TEMP/kit"
+          curl -fL -A 'Mozilla/5.0' -e "$KIT_REFERER" -H 'Accept: */*' --connect-timeout 20 --max-time 300 --retry 3 -o kit.tar.gz "$KIT_URL" || true
+          tar -xzf kit.tar.gz 2>/dev/null || true
+          ICNS="$(find "$RUNNER_TEMP/kit" -maxdepth 4 -name 'app.icns' | head -1 || true)"
+          echo "ICNS=$ICNS" >> "$GITHUB_ENV"
+          echo "icns=$ICNS"
+
+      - name: "2 · 编译安装器 .app + 打 zip"
+        run: ICNS="$ICNS" bash mac_installer/build_installer.sh
+
+      - name: "3 · 自测 A：源码脚本（在线下载路径）"
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          rm -f /tmp/sjgf_installer/autotest.log
+          SJGF_AUTOTEST=1 SJGF_AUTOTEST_DEST="$RUNNER_TEMP/at_a/Applications" osascript mac_installer/installer.applescript || { echo "=== autotest.log ==="; cat /tmp/sjgf_installer/autotest.log 2>/dev/null || true; echo "=== curl.log ==="; tail -n 20 /tmp/sjgf_installer/curl.log 2>/dev/null || true; exit 1; }
+          cat /tmp/sjgf_installer/autotest.log
+          grep -q '^AUTOTEST_OK' /tmp/sjgf_installer/autotest.log
+          grep -q 'source=download' /tmp/sjgf_installer/autotest.log
+          ls -la "$RUNNER_TEMP/at_a/Applications/数据工坊.app/Contents/MacOS/" | head -5
+
+      - name: "4 · 自测 B：编译后的 .app（同目录 zip 自动识别 → 再覆盖安装）"
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/send/数据工坊安装器.app"
+          rm -rf "$RUNNER_TEMP/send"; mkdir -p "$RUNNER_TEMP/send"
+          cp -R "mac_installer/out/数据工坊安装器.app" "$RUNNER_TEMP/send/"
+          cp "/tmp/sjgf_installer/shujugongfang_v1.1.0_macos_${ARCH}.zip" "$RUNNER_TEMP/send/数据工坊_v1.1.0_macos_${ARCH}.zip"
+          EXE="$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")"
+          echo "applet exe: $EXE"
+          rm -f /tmp/sjgf_installer/autotest.log
+          SJGF_AUTOTEST=1 SJGF_AUTOTEST_DEST="$RUNNER_TEMP/at_b/Applications" "$EXE" &
+          for i in $(seq 1 90); do grep -q '^AUTOTEST_OK' /tmp/sjgf_installer/autotest.log 2>/dev/null && break; sleep 2; done
+          cat /tmp/sjgf_installer/autotest.log 2>/dev/null || true
+          grep -q '^AUTOTEST_OK' /tmp/sjgf_installer/autotest.log
+          grep -q 'source=local' /tmp/sjgf_installer/autotest.log
+          rm -f "$RUNNER_TEMP/send/数据工坊_v1.1.0_macos_${ARCH}.zip" "/tmp/sjgf_installer/shujugongfang_v1.1.0_macos_${ARCH}.zip" /tmp/sjgf_installer/autotest.log
+          SJGF_AUTOTEST=1 SJGF_AUTOTEST_DEST="$RUNNER_TEMP/at_b/Applications" "$EXE" &
+          for i in $(seq 1 150); do grep -q '^AUTOTEST_OK' /tmp/sjgf_installer/autotest.log 2>/dev/null && break; sleep 2; done
+          cat /tmp/sjgf_installer/autotest.log 2>/dev/null || true
+          grep -q '^AUTOTEST_OK' /tmp/sjgf_installer/autotest.log
+          grep -q 'source=download' /tmp/sjgf_installer/autotest.log
+          grep -q 'replaced=1' /tmp/sjgf_installer/autotest.log
+
+      - name: "5 · 上传安装器产物"
+        if: matrix.arch == 'x86_64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-installer
+          path: mac_installer/out/数据工坊_Mac安装器.zip
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: "发布 Release（mac-installer-v1）"
+    needs: [build]
+    if: needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: 下载安装器产物
+        uses: actions/download-artifact@v4
+        with:
+          name: mac-installer
+          path: flat
+
+      - name: 生成说明
+        run: |
+          {
+            echo "# 数据工坊 v1.1.0 · Mac 安装助手"
+            echo
+            echo "给用 Mac 的人发这个 Release 里的 **数据工坊_Mac安装器.zip**（解压后得到「数据工坊安装器.app」）。"
+            echo "对方双击后按弹窗一路点：自动识别芯片 → 自动安装对应版本 → 自动打开，全程只需点几下 + 授权一次。"
+            echo
+            echo "## 安装器做了什么"
+            echo "1. 检测芯片（Apple 芯片 arm64 / Intel x86_64）和系统版本（需 macOS 11 及以上）"
+            echo "2. 找安装包：优先用安装器同目录的 zip（\`数据工坊_v1.1.0_macos_arm64.zip\` 或 \`..._x86_64.zip\`）；没有就从 Release \`accept-13\` 在线下载（约 160~195MB）并做 SHA-256 校验"
+            echo "3. 解压 → 放入「应用程序」（必要时弹系统授权窗口，输入开机密码 / 触控 ID）→ 去掉隔离标记 → 打开「数据工坊」"
+            echo "4. 每一步出问题都有弹窗说明原因和下一步：重试 / 用浏览器下载 / 打开系统设置放行"
+            echo
+            echo "## 说明"
+            echo "- 安装器和「数据工坊」都未做 Apple 开发者签名：第一次双击若被 Gatekeeper 拦下，到「系统设置 → 隐私与安全性 → 仍要打开」点一下即可（只需一次）。"
+            echo "- 每次构建都会在 GitHub 托管真 Mac（Intel 必跑 + Apple 芯片尽量跑）上自测：在线下载路径、同目录 zip 自动识别、覆盖安装、安装后真实启动并确认进程存在，全过才发布。"
+          } > flat/README.md
+          cat flat/README.md
+          ls -la flat
+
+      - name: 发布 / 更新 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="mac-installer-v1"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" flat/数据工坊_Mac安装器.zip flat/README.md --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "数据工坊 Mac 安装助手（v1.1.0）" \
+              --notes-file flat/README.md \
+              flat/数据工坊_Mac安装器.zip flat/README.md
+          fi
