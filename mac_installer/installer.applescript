@@ -252,7 +252,7 @@ on run
     end try
     set replacedFlag to 0
     if hasOld is "yes" then
-        set btn to my uiDialog("检测到「应用程序」里已经装有「数据工坊」。" & return & return & "继续将把旧版本替换为 v" & VER & "（个人数据与设置不受影响）。", {"退出", "替换安装"}, "替换安装", "退出", 1)
+        set btn to my uiDialog("检测到「应用程序」里已经装有「数据工坊」。” & return & return & "继续将把旧版本替换为 v" & VER & "（个人数据与设置不受影响）。", {"退出", "替换安装"}, "替换安装", "退出", 1)
         if btn is "退出" then return
         set replacedFlag to 1
     end if
@@ -295,7 +295,7 @@ on run
     end try
     if instOk is not "yes" then
         if gAuto then error "install verify failed"
-        my uiDialog("安装似乎没有完成：在「应用程序」里找不到可用的「数据工坊」。" & return & return & "请重新运行安装器再试一次；若仍不行，请联系发送者。", {"退出"}, "退出", "", 0)
+        my uiDialog("安装似乎没有完成：在「应用程序」里找不到可用的「数据工坊」。” & return & return & "请重新运行安装器再试一次；若仍不行，请联系发送者。", {"退出"}, "退出", "", 0)
         return
     end if
     my autoLog("INSTALLED dest=" & destApp & " replaced=" & replacedFlag)
@@ -422,7 +422,8 @@ on downloadPkg(pkgURL, dlFile, expectSize, sizeText)
         try
             do shell script "rm -f " & quoted form of (WORK_DIR & "/curl.rc") & " " & quoted form of (WORK_DIR & "/curl.log")
         end try
-        set cmd to "cd " & quoted form of WORK_DIR & " && ( curl -fL --retry 3 --retry-delay 3 --connect-timeout 20 --speed-limit 1024 --speed-time 120 -o " & quoted form of dlFile & " " & quoted form of pkgURL & " > curl.log 2>&1 < /dev/null; echo $? > curl.rc ) < /dev/null > /dev/null 2>&1 & echo $!"
+        -- 注意：整个后台组都要重定向到 /dev/null；否则后台子 shell 一直占着 do shell script 的管道，命令要等到 curl 下载完才返回（进度窗永远出不来，看着像卡死）
+        set cmd to "{ cd " & quoted form of WORK_DIR & " && { curl -fL --retry 3 --retry-delay 3 --connect-timeout 20 --speed-limit 1024 --speed-time 120 -o " & quoted form of dlFile & " " & quoted form of pkgURL & " > curl.log 2>&1 < /dev/null; echo $? > curl.rc; }; } < /dev/null > /dev/null 2>&1 & echo $!"
         set curlPid to ""
         try
             set curlPid to (do shell script cmd) as text
@@ -473,7 +474,7 @@ on downloadPkg(pkgURL, dlFile, expectSize, sizeText)
             set errTail to do shell script "tail -n 2 " & quoted form of (WORK_DIR & "/curl.log") & " 2>/dev/null || true"
         end try
         if gAuto then error "download failed rc=" & rc & " log=" & errTail
-        set btn to my uiDialog("下载没有成功（错误代码 " & rc & "）。" & return & return & "可能的原因：" & return & "· 网络连不上 GitHub，或中途断开（国内访问 GitHub 有时会慢）" & return & "· 电脑休眠或断网" & return & return & "可以点「再试一次」；或者点「用浏览器下载」，下载好 zip 后把它和安装器放在同一个文件夹，再双击安装器。", {"退出", "用浏览器下载", "再试一次"}, "再试一次", "退出", 0)
+        set btn to my uiDialog("下载没有成功（错误代码 " & rc & "）。” & return & return & "可能的原因：" & return & "· 网络连不上 GitHub，或中途断开（国内访问 GitHub 有时会慢）" & return & "· 电脑休眠或断网" & return & return & "可以点「再试一次」；或者点「用浏览器下载」，下载好 zip 后把它和安装器放在同一个文件夹，再双击安装器。", {"退出", "用浏览器下载", "再试一次"}, "再试一次", "退出", 0)
         if btn is "再试一次" then
             set retryAgain to true
         else if btn is "用浏览器下载" then
