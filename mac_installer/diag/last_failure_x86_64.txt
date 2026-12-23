@@ -1,0 +1,13 @@
+run: https://github.com/a2-DEL/shujugongfang/actions/runs/51346457234
+arch: x86_64 runner: macOS X64
+===== step1.log =====
+  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
+                                 Dload  Upload  Total   Spent   Left   Speed
+  0      0   0      0   0      0      0      0                              0 76 16.24M  76 12.39M   0      0 10.02M      0   00:01   00:01         12.38M100 16.24M 100 16.24M   0      0 12.29M      0   00:01   00:01         12.38M100 16.24M 100 16.24M   0      0 12.29M      0   00:01   00:01         12.38M100 16.24M 100 16.24M   0      0 12.29M      0   00:01   00:01         12.38M
+icns=
+===== step2.log =====
+/Users/runner/work/shujugongfang/shujugongfang/mac_installer/installer.applescript:221: error: Expected “,” or “)” but found unknown token. (-2741)
+===== autotest.log =====
+(none)
+===== curl.log =====
+(none)
