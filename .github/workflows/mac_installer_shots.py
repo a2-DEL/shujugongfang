@@ -181,7 +181,7 @@ P=$((S * 100 / E))
 if [ "$P" -gt 100 ]; then P=100; fi
 MB=$(echo "scale=1; $S / 1048576" | bc)
 AS="$OUTPNG.tmp.applescript"
-printf 'display dialog "正在下载安装包（需要联网）\r\r已下载 %s / %s（约 %s%%）\r\r这个窗口每 2 秒自动刷新一次，请不要关闭它。网络慢时需要多等一会儿；想放弃可以点「取消下载」。” buttons {"取消下载"} default button "取消下载" with title "%s" with icon (POSIX file "%s" as alias)\n' "$MB" "$SIZE" "$P" "$TITLE" "$ICON" > "$AS"
+printf 'display dialog "正在下载安装包（需要联网）\r\r已下载 %s / %s（约 %s%%）\r\r这个窗口每 2 秒自动刷新一次，请不要关闭它。网络慢时需要多等一会儿；想放弃可以点「取消下载」。" buttons {"取消下载"} default button "取消下载" with title "%s" with icon (POSIX file "%s" as alias)\n' "$MB" "$SIZE" "$P" "$TITLE" "$ICON" > "$AS"
 osascript "$AS" >/dev/null 2>&1 &
 AP=$!
 sleep 1.6
