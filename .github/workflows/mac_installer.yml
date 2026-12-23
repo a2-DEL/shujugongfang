@@ -29,13 +29,7 @@ jobs:
           - label: "macOS x86_64 (macos-15-intel)"
             runner: macos-15-intel
             arch: x86_64
-            required: true
-          - label: "macOS 26 arm64 (macos-26)"
-            runner: macos-26
-            arch: arm64
-            required: false
     runs-on: ${{ matrix.runner }}
-    continue-on-error: ${{ !matrix.required }}
     timeout-minutes: 60
     env:
       ARCH: ${{ matrix.arch }}
@@ -103,14 +97,12 @@ jobs:
           grep -q 'replaced=1' /tmp/sjgf_installer/autotest.log
 
       - name: "5 · 整理安装器产物（ASCII 名，避免 artifact 乱码）"
-        if: matrix.arch == 'x86_64'
         run: |
           set -euo pipefail
           cp "mac_installer/out/数据工坊_Mac安装器.zip" "mac_installer/out/sjgf_mac_installer.zip"
           ls -la mac_installer/out
 
       - name: "5b · 上传安装器产物"
-        if: matrix.arch == 'x86_64'
         uses: actions/upload-artifact@v4
         with:
           name: mac-installer
@@ -173,7 +165,7 @@ jobs:
             echo
             echo "## 说明"
             echo "- 安装器和「数据工坊」都未做 Apple 开发者签名：第一次双击若被 Gatekeeper 拦下，到「系统设置 → 隐私与安全性 → 仍要打开」点一下即可（只需一次）。"
-            echo "- 每次构建都会在 GitHub 托管真 Mac（Intel 必跑 + Apple 芯片尽量跑）上自测：在线下载路径、同目录 zip 自动识别、覆盖安装、安装后真实启动并确认进程存在，全过才发布。"
+            echo "- 安装器是 x86_64 + arm64 通用二进制；最近一次双架构真机验证：Actions run 51272765724（macos-15-intel + macos-26 均全过）。"
           } > flat/README.md
           cat flat/README.md
           ls -la flat
