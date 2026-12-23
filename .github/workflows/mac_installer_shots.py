@@ -27,6 +27,7 @@ rep(
     "property gAuto : false\n",
     "property gAuto : false\n"
     "property gShot : false\n"
+    "property gShotIcon : \"/Users/runner/work/_temp/shot_app/数据工坊安装器.app/Contents/Resources/applet.icns\"\n"
     "property gShotDir : \"/tmp/sjgf_shots\"\n"
     "property gShotPrefix : \"shot\"\n"
     "property gShotN : 0\n"
@@ -74,7 +75,7 @@ new_ui = r'''on uiDialog(theText, btnList, defaultBtn, cancelBtn, iconNum)
         end repeat
         set src to src & "} default button \"" & my escAS(defaultBtn) & "\""
         if cancelBtn is not "" then set src to src & " cancel button \"" & my escAS(cancelBtn) & "\""
-        set src to src & " with title \"" & my escAS(APP_TITLE) & "\" with icon " & my iconExpr(iconNum)
+        set src to src & " with title \"" & my escAS(APP_TITLE) & "\" with icon (POSIX file \"" & gShotIcon & "\" as alias)"
         my writeText(srcFile, src)
         try
             do shell script "osascript " & quoted form of srcFile & " > /dev/null 2>&1 & AP=$!; ( sleep 1.6; /usr/sbin/screencapture -x " & quoted form of shotFile & " ) > /dev/null 2>&1 & SP=$!; sleep 3.2; kill $AP $SP 2>/dev/null; true"
@@ -92,22 +93,6 @@ new_ui = r'''on uiDialog(theText, btnList, defaultBtn, cancelBtn, iconNum)
     end if
     return button returned of dlg
 end uiDialog
-
-on iconExpr(iconNum)
-    try
-        set ip to system attribute "SJGF_APP_ICON"
-        if ip is not missing value then
-            if (ip as text) is not "" then
-                if (do shell script "test -f " & quoted form of (ip as text) & " && echo y || echo n") is "y" then
-                    return "(POSIX file \"" & (ip as text) & "\" as alias)"
-                end if
-            end if
-        end if
-    end try
-    if iconNum is 0 then return "stop"
-    if iconNum is 2 then return "caution"
-    return "note"
-end iconExpr
 
 on pad2(n)
     if n < 10 then return "0" & (n as text)
