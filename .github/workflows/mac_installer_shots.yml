@@ -151,8 +151,8 @@ jobs:
           cp -R "mac_installer/out/数据工坊安装器.app" "$GK/"
           xattr -w com.apple.quarantine "0083;$(date +%s);Safari;" "$GK/数据工坊安装器.app"
           xattr -l "$GK/数据工坊安装器.app" | head -3 || true
-          open "$GK/数据工坊安装器.app" || true
-          sleep 6
+          ( /usr/bin/open "$GK/数据工坊安装器.app" > /dev/null 2>&1 & ) || true
+          sleep 7
           perl -e 'alarm 10; exec @ARGV' /usr/sbin/screencapture -x "$SHOTS/gatekeeper.png" || true
           echo "--- 进程检查（应没有安装器在跑） ---"
           pgrep -fl "数据工坊安装器" || true

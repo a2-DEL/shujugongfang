@@ -4,7 +4,7 @@
 SJGF_SHOT=1 时：
   - 每个 uiDialog 不再自己弹窗阻塞，而是写一个独立 osascript 小脚本 → 子进程弹窗 →
     1.6 秒后 screencapture 截图 → 3.2 秒后 kill 掉，主流程按默认按钮继续；
-  - 下载进度弹窗在进度 >=1% 时截一张。
+  - 下载进度弹窗在进度 >=30% 时截一张（截图模式把 curl 限速 6MB/s）。
 用法: python3 shot_patch.py <in.applescript> <out.applescript>
 """
 import pathlib
@@ -74,7 +74,7 @@ new_ui = r'''on uiDialog(theText, btnList, defaultBtn, cancelBtn, iconNum)
         end repeat
         set src to src & "} default button \"" & my escAS(defaultBtn) & "\""
         if cancelBtn is not "" then set src to src & " cancel button \"" & my escAS(cancelBtn) & "\""
-        set src to src & " with title \"" & my escAS(APP_TITLE) & "\" with icon " & my iconWord(iconNum)
+        set src to src & " with title \"" & my escAS(APP_TITLE) & "\" with icon " & my iconExpr(iconNum)
         my writeText(srcFile, src)
         try
             do shell script "osascript " & quoted form of srcFile & " > /dev/null 2>&1 & AP=$!; ( sleep 1.6; /usr/sbin/screencapture -x " & quoted form of shotFile & " ) > /dev/null 2>&1 & SP=$!; sleep 3.2; kill $AP $SP 2>/dev/null; true"
@@ -93,11 +93,17 @@ new_ui = r'''on uiDialog(theText, btnList, defaultBtn, cancelBtn, iconNum)
     return button returned of dlg
 end uiDialog
 
-on iconWord(iconNum)
+on iconExpr(iconNum)
+    try
+        set ip to POSIX path of (path to resource "applet.icns")
+        if (do shell script "test -f " & quoted form of ip & " && echo y || echo n") is "y" then
+            return "(POSIX file \"" & ip & "\" as alias)"
+        end if
+    end try
     if iconNum is 0 then return "stop"
     if iconNum is 2 then return "caution"
     return "note"
-end iconWord
+end iconExpr
 
 on pad2(n)
     if n < 10 then return "0" & (n as text)
@@ -145,7 +151,7 @@ tail = '                end try\n            end if\n'
 j = src.index(tail, i) + len(tail)
 new_block = (
     '                if gShot then\n'
-    '                    if (not gDlShotDone) and (pct >= 1) then\n'
+    '                    if (not gDlShotDone) and (pct >= 30) then\n'
     '                        set gDlShotDone to true\n'
     '                        my uiDialog(msg, {"取消下载"}, "取消下载", "", 1)\n'
     '                    end if\n'
@@ -164,6 +170,14 @@ new_block = (
 )
 src = src[:i] + new_block + src[j:]
 assert src.count(key) == 1
+
+# 截图模式下给 curl 限速（6MB/s），否则 161MB 一秒就下完，进度弹窗根本来不及截
+rep(
+    '        set cmd to "cd " & quoted form of WORK_DIR & " && ( curl -fL --retry 3',
+    '        set rateFlag to ""\n'
+    '        if gShot then set rateFlag to " --limit-rate 6000000"\n'
+    '        set cmd to "cd " & quoted form of WORK_DIR & " && ( curl -fL" & rateFlag & " --retry 3',
+)
 
 out_path.parent.mkdir(parents=True, exist_ok=True)
 out_path.write_text(src, encoding='utf-8')
