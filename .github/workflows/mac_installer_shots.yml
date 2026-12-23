@@ -1,4 +1,3 @@
-# shots workflow（retry 2：上次排队 15 分钟后因 macos-15-intel 宿主容量不足被取消）
 name: Mac 安装助手 · 真机分步截图
 
 on:
@@ -108,6 +107,9 @@ jobs:
           if [ -w /Applications ]; then DEST=/Applications; else DEST="$RUNNER_TEMP/demoApps"; fi
           echo "DEST=$DEST"
           echo "$DEST" > "$RUNNER_TEMP/dest.txt"
+          defaults write -g NSAppSleepDisabled -bool YES || true
+          killall cfprefsd 2>/dev/null || true
+          sleep 1
           T0=$(date +%s)
           SJGF_SHOT=1 SJGF_SHOT_DIR="$SHOTS/run1" SJGF_SHOT_PREFIX="step" SJGF_AUTOTEST_DEST="$DEST" SJGF_APP_ICON="$SHOTAPP/Contents/Resources/applet.icns" "$EXE" || echo "run1 exit=$?"
           echo "run1 elapsed=$(( $(date +%s) - T0 ))s"
@@ -125,6 +127,7 @@ jobs:
           EXE="$SHOTAPP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$SHOTAPP/Contents/Info.plist")"
           DEST="$(cat "$RUNNER_TEMP/dest.txt" 2>/dev/null || echo /Applications)"
           rm -rf "$SHOTS/run2"; mkdir -p "$SHOTS/run2"
+          defaults write -g NSAppSleepDisabled -bool YES || true
           T0=$(date +%s)
           SJGF_SHOT=1 SJGF_SHOT_DIR="$SHOTS/run2" SJGF_SHOT_PREFIX="step" SJGF_AUTOTEST_DEST="$DEST" SJGF_APP_ICON="$SHOTAPP/Contents/Resources/applet.icns" "$EXE" || echo "run2 exit=$?"
           echo "run2 elapsed=$(( $(date +%s) - T0 ))s"
@@ -200,3 +203,4 @@ jobs:
               --notes "GitHub 托管真 Mac（macos-15-intel / Intel）上，安装器弹窗每一步的真实屏幕截图，由 .github/workflows/mac_installer_shots.yml 生成。" \
               "$RUNNER_TEMP/installer_shots.zip"
           fi
+export PLACEHOLDER_NEVER
