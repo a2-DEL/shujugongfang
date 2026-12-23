@@ -174,6 +174,16 @@ rep(
     '        set cmd to "cd " & quoted form of WORK_DIR & " && ( curl -fL" & rateFlag & " --retry 3',
 )
 
+# 调试：下载轮询循环每一轮记一行（rcText / gAuto / gShot），定位进度弹窗为何没触发
+rep(
+    '            if rcText is not "" then exit repeat\n            if not gAuto then\n',
+    '            try\n'
+    '                if gShot then do shell script "echo loop rcText=[" & rcText & "] gAuto=" & (gAuto as text) & " gShot=" & (gShot as text) & " >> " & quoted form of (gShotDir & "/dl_progress.log")\n'
+    '            end try\n'
+    '            if rcText is not "" then exit repeat\n'
+    '            if not gAuto then\n',
+)
+
 out_path.parent.mkdir(parents=True, exist_ok=True)
 out_path.write_text(src, encoding='utf-8')
 print('patched ->', out_path, 'chars=', len(src))
