@@ -140,6 +140,9 @@ tail = '                end try\n            end if\n'
 j = src.index(tail, i) + len(tail)
 new_block = (
     '                if gShot then\n'
+    '                    try\n'
+    '                        do shell script "echo pct=" & (pct as text) & " sz=" & (sz as text) & " gShot=" & (gShot as text) & " gAuto=" & (gAuto as text) & " done=" & (gDlShotDone as text) & " >> " & quoted form of (gShotDir & "/dl_progress.log")"\n'
+    '                    end try\n'
     '                    if (not gDlShotDone) and (pct >= 30) then\n'
     '                        set gDlShotDone to true\n'
     '                        my uiDialog(msg, {"取消下载"}, "取消下载", "", 1)\n'
@@ -165,6 +168,9 @@ rep(
     '        set cmd to "cd " & quoted form of WORK_DIR & " && ( curl -fL --retry 3',
     '        set rateFlag to ""\n'
     '        if gShot then set rateFlag to " --limit-rate 6000000"\n'
+    '        try\n'
+    '            if gShot then do shell script "echo enter_downloadPkg expectSize=" & (expectSize as text) & " >> " & quoted form of (gShotDir & "/dl_progress.log")"\n'
+    '        end try\n'
     '        set cmd to "cd " & quoted form of WORK_DIR & " && ( curl -fL" & rateFlag & " --retry 3',
 )
 
