@@ -96,19 +96,19 @@ jobs:
           grep -q 'source=download' /tmp/sjgf_installer/autotest.log
           grep -q 'replaced=1' /tmp/sjgf_installer/autotest.log
 
-      - name: "5 · 上传安装器产物（ASCII 文件名）"
+      - name: "5 · 准备 ASCII 文件名（避免 artifact 乱码）"
+        run: |
+          set -euo pipefail
+          cp "mac_installer/out/数据工坊_Mac安装器.zip" "mac_installer/out/sjgf_mac_installer.zip"
+          ls -la mac_installer/out
+
+      - name: "5b · 上传安装器产物（ASCII 文件名）"
         uses: actions/upload-artifact@v4
         with:
           name: mac-installer
           path: mac_installer/out/sjgf_mac_installer.zip
           if-no-files-found: error
           retention-days: 30
-
-      - name: "5b · 准备 ASCII 文件名（避免 artifact 乱码）"
-        run: |
-          set -euo pipefail
-          cp "mac_installer/out/数据工坊_Mac安装器.zip" "mac_installer/out/sjgf_mac_installer.zip"
-          ls -la mac_installer/out
 
       - name: "6 · 失败时把日志写回仓库（[skip ci]）"
         if: failure()
