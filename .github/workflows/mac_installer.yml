@@ -96,19 +96,19 @@ jobs:
           grep -q 'source=download' /tmp/sjgf_installer/autotest.log
           grep -q 'replaced=1' /tmp/sjgf_installer/autotest.log
 
-      - name: "5 · 整理安装器产物（ASCII 名，避免 artifact 乱码）"
-        run: |
-          set -euo pipefail
-          cp "mac_installer/out/数据工坊_Mac安装器.zip" "mac_installer/out/sjgf_mac_installer.zip"
-          ls -la mac_installer/out
-
-      - name: "5b · 上传安装器产物"
+      - name: "5 · 上传安装器产物（ASCII 文件名）"
         uses: actions/upload-artifact@v4
         with:
           name: mac-installer
           path: mac_installer/out/sjgf_mac_installer.zip
           if-no-files-found: error
           retention-days: 30
+
+      - name: "5b · 准备 ASCII 文件名（避免 artifact 乱码）"
+        run: |
+          set -euo pipefail
+          cp "mac_installer/out/数据工坊_Mac安装器.zip" "mac_installer/out/sjgf_mac_installer.zip"
+          ls -la mac_installer/out
 
       - name: "6 · 失败时把日志写回仓库（[skip ci]）"
         if: failure()
@@ -142,11 +142,9 @@ jobs:
           name: mac-installer
           path: flat
 
-      - name: 恢复中文文件名
+      - name: 检查产物
         run: |
           set -euo pipefail
-          ls -la flat
-          cp flat/sjgf_mac_installer.zip "flat/数据工坊_Mac安装器.zip"
           ls -la flat
 
       - name: 生成说明
@@ -154,7 +152,7 @@ jobs:
           {
             echo "# 数据工坊 v1.1.0 · Mac 安装助手"
             echo
-            echo "给用 Mac 的人发这个 Release 里的 **数据工坊_Mac安装器.zip**（解压后得到「数据工坊安装器.app」）。"
+            echo "给用 Mac 的人发这个 Release 里的 **shujugongfang_Mac_installer.zip**（约 95 KB，解压后得到「数据工坊安装器.app」）。"
             echo "对方双击后按弹窗一路点：自动识别芯片 → 自动安装对应版本 → 自动打开，全程只需点几下 + 授权一次。"
             echo
             echo "## 安装器做了什么"
@@ -166,6 +164,7 @@ jobs:
             echo "## 说明"
             echo "- 安装器和「数据工坊」都未做 Apple 开发者签名：第一次双击若被 Gatekeeper 拦下，到「系统设置 → 隐私与安全性 → 仍要打开」点一下即可（只需一次）。"
             echo "- 安装器是 x86_64 + arm64 通用二进制；最近一次双架构真机验证：Actions run 51272765724（macos-15-intel + macos-26 均全过）。"
+            echo "- 资产名用英文是因为 GitHub Release 会把中文文件名洗成下划线。"
           } > flat/README.md
           cat flat/README.md
           ls -la flat
@@ -177,11 +176,11 @@ jobs:
           set -euo pipefail
           TAG="mac-installer-v1"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" "flat/数据工坊_Mac安装器.zip" flat/README.md --clobber --repo "$GITHUB_REPOSITORY"
-            gh release delete-asset "$TAG" "_Mac.zip" --yes --repo "$GITHUB_REPOSITORY" || true
+            gh release upload "$TAG" flat/sjgf_mac_installer.zip flat/README.md --clobber --repo "$GITHUB_REPOSITORY"
+            for old in "_Mac.zip" "数据工坊_Mac安装器.zip"; do gh release delete-asset "$TAG" "$old" --yes --repo "$GITHUB_REPOSITORY" || true; done
           else
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
               --title "数据工坊 Mac 安装助手（v1.1.0）" \
               --notes-file flat/README.md \
-              "flat/数据工坊_Mac安装器.zip" flat/README.md
+              flat/sjgf_mac_installer.zip flat/README.md
           fi

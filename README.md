@@ -1,6 +1,6 @@
 # 数据工坊 · Mac 验收（GitHub Actions）
 
-> **给用 Mac 的人发安装包**：下载 Release `mac-installer-v1` 里的 **`数据工坊_Mac安装器.zip`** 发给对方即可——对方双击「数据工坊安装器.app」后按弹窗点几下，安装器会自动识别芯片（Apple 芯片 / Intel）、自动装对应版本并打开。安装器源码在 `mac_installer/`，构建与真机自测见 `.github/workflows/mac_installer.yml`。
+> **给用 Mac 的人发安装包**：下载 Release `mac-installer-v1` 里的 **`shujugongfang_Mac_installer.zip`**（约 95 KB，解压得到「数据工坊安装器.app」）发给对方即可——对方双击「数据工坊安装器.app」后按弹窗点几下，安装器会自动识别芯片（Apple 芯片 / Intel）、自动装对应版本并打开。安装器源码在 `mac_installer/`，构建与真机自测见 `.github/workflows/mac_installer.yml`。
 
 本仓库只放验收用的 workflow（不含源码）；每次运行都会在 **两台 GitHub 托管的真 Mac** 上自动验收「数据工坊 v1.1.0」：
 
