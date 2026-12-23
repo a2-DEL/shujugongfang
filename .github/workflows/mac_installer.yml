@@ -45,6 +45,8 @@ jobs:
       - name: "1 · 取应用图标（从验收包）"
         run: |
           set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/logs"
+          exec > >(tee "$RUNNER_TEMP/logs/step1.log") 2>&1
           mkdir -p "$RUNNER_TEMP/kit"
           cd "$RUNNER_TEMP/kit"
           curl -fL -A 'Mozilla/5.0' -e "$KIT_REFERER" -H 'Accept: */*' --connect-timeout 20 --max-time 300 --retry 3 -o kit.tar.gz "$KIT_URL" || true
@@ -54,12 +56,18 @@ jobs:
           echo "icns=$ICNS"
 
       - name: "2 · 编译安装器 .app + 打 zip"
-        run: ICNS="$ICNS" bash mac_installer/build_installer.sh
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/logs"
+          exec > >(tee "$RUNNER_TEMP/logs/step2.log") 2>&1
+          ICNS="$ICNS" bash mac_installer/build_installer.sh
 
       - name: "3 · 自测 A：源码脚本（在线下载路径）"
         timeout-minutes: 15
         run: |
           set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/logs"
+          exec > >(tee "$RUNNER_TEMP/logs/step3.log") 2>&1
           rm -f /tmp/sjgf_installer/autotest.log
           SJGF_AUTOTEST=1 SJGF_AUTOTEST_DEST="$RUNNER_TEMP/at_a/Applications" osascript mac_installer/installer.applescript || { echo "=== autotest.log ==="; cat /tmp/sjgf_installer/autotest.log 2>/dev/null || true; echo "=== curl.log ==="; tail -n 20 /tmp/sjgf_installer/curl.log 2>/dev/null || true; exit 1; }
           cat /tmp/sjgf_installer/autotest.log
@@ -71,6 +79,8 @@ jobs:
         timeout-minutes: 20
         run: |
           set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/logs"
+          exec > >(tee "$RUNNER_TEMP/logs/step4.log") 2>&1
           APP="$RUNNER_TEMP/send/数据工坊安装器.app"
           rm -rf "$RUNNER_TEMP/send"; mkdir -p "$RUNNER_TEMP/send"
           cp -R "mac_installer/out/数据工坊安装器.app" "$RUNNER_TEMP/send/"
@@ -99,6 +109,26 @@ jobs:
           path: mac_installer/out/数据工坊_Mac安装器.zip
           if-no-files-found: error
           retention-days: 30
+
+      - name: "6 · 失败时把日志写回仓库（[skip ci]）"
+        if: failure()
+        run: |
+          set -uo pipefail
+          D="mac_installer/diag"
+          mkdir -p "$D"
+          OUT="$D/last_failure_${ARCH}.txt"
+          {
+            echo "run: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo "arch: ${ARCH} runner: ${RUNNER_OS} ${RUNNER_ARCH}"
+            for f in "$RUNNER_TEMP"/logs/*.log; do echo "===== $(basename "$f") ====="; tail -n 120 "$f"; done
+            echo "===== autotest.log ====="; tail -n 80 /tmp/sjgf_installer/autotest.log 2>/dev/null || echo "(none)"
+            echo "===== curl.log ====="; tail -n 20 /tmp/sjgf_installer/curl.log 2>/dev/null || echo "(none)"
+          } > "$OUT" 2>&1 || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$D" || true
+          git commit -m "chore(diag): 安装器自测失败日志 ${ARCH} [skip ci]" || true
+          git push || true
 
   publish:
     name: "发布 Release（mac-installer-v1）"
