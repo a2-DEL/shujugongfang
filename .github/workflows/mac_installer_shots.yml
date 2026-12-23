@@ -49,11 +49,18 @@ jobs:
 
       - name: "2 · 生成截图版脚本并编译（不改仓库里的正式脚本）"
         run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/shot_app"
+          mkdir -p "$RUNNER_TEMP/shot_app" "$SHOTS"
+          exec > >(tee "$SHOTS/diag_step2.txt") 2>&1
           PY3="$(command -v python3 || echo /usr/bin/python3)"
-          "$PY3" .github/workflows/mac_installer_shots.py mac_installer/installer.applescript "$RUNNER_TEMP/shot_app/installer_shot.applescript"
-          osacompile -o "$RUNNER_TEMP/shot_app/数据工坊安装器.app" "$RUNNER_TEMP/shot_app/installer_shot.applescript"
+          echo "PY3=$PY3"
+          "$PY3" --version || true
+          if ! "$PY3" .github/workflows/mac_installer_shots.py mac_installer/installer.applescript "$RUNNER_TEMP/shot_app/installer_shot.applescript"; then
+            echo "PATCH_FAILED"; exit 1
+          fi
+          if ! osacompile -o "$RUNNER_TEMP/shot_app/数据工坊安装器.app" "$RUNNER_TEMP/shot_app/installer_shot.applescript"; then
+            echo "OSACOMPILE_FAILED"; exit 1
+          fi
+          set -euo pipefail
           APP="$RUNNER_TEMP/shot_app/数据工坊安装器.app"
           PB=/usr/libexec/PlistBuddy
           $PB -c 'Set :CFBundleName 数据工坊安装器' "$APP/Contents/Info.plist" 2>/dev/null || $PB -c 'Add :CFBundleName string 数据工坊安装器' "$APP/Contents/Info.plist"
@@ -64,7 +71,6 @@ jobs:
           echo "--- 自检补丁是否落地 ---"
           grep -c 'gShot' "$RUNNER_TEMP/shot_app/installer_shot.applescript"
           ls -la "$APP/Contents/MacOS/"
-
       - name: "2b · 探针：osascript 弹窗 + 截屏（诊断，失败不拦）"
         continue-on-error: true
         run: |
