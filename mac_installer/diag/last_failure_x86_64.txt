@@ -1,0 +1,47 @@
+run: https://github.com/a2-DEL/shujugongfang/actions/runs/51271477003
+arch: x86_64 runner: macOS X64
+===== step1.log =====
+  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
+                                 Dload  Upload  Total   Spent   Left   Speed
+  0      0   0      0   0      0      0      0                              0  5 16.24M   5 960.0k   0      0 719.5k      0   00:23   00:01   00:22 960.1k100 16.24M 100 16.24M   0      0  7.80M      0   00:02   00:02         960.1k100 16.24M 100 16.24M   0      0  7.80M      0   00:02   00:02         960.1k100 16.24M 100 16.24M   0      0  7.80M      0   00:02   00:02         960.1k
+icns=
+===== step2.log =====
+---- dbg: real file 268-300 ----
+     1	    set copyCmd to "rm -rf " & quoted form of destApp & " && ditto " & quoted form of appInTmp & " " & quoted form of destApp & " && xattr -dr com.apple.quarantine " & quoted form of destApp & " 2>/dev/null; test -x " & quoted form of (destApp & "/Contents/MacOS/数据工坊")
+     2	    set copied to false
+     3	    try
+     4	        do shell script copyCmd
+     5	        set copied to true
+     6	    end try
+     7	    if not copied then
+     8	        repeat
+     9	            try
+    10	                do shell script copyCmd with administrator privileges
+    11	                set copied to true
+    12	                exit repeat
+    13	            on error em number en
+    14	                if gAuto then error "copy failed: " & em
+    15	                if en is -128 then
+    16	                    set btn to my uiDialog("已取消授权，还没有做任何更改。" & return & return & "点「重试」可以重新授权；点「退出」结束安装。", {"退出", "重试"}, "重试", "退出", 1)
+    17	                else
+    18	                    set btn to my uiDialog("安装到「应用程序」时出错：" & return & em & return & return & "点「重试」再试一次；点「退出」结束安装。", {"退出", "重试"}, "重试", "退出", 0)
+    19	                end if
+    20	                if btn is "退出" then return
+    21	            end try
+    22	        end repeat
+    23	    end if
+    24	
+    25	    set instOk to ""
+    26	    try
+    27	        set instOk to do shell script "if [ -x " & quoted form of (destApp & "/Contents/MacOS/数据工坊") & " ]; then echo yes; fi"
+    28	    end try
+    29	    if instOk is not "yes" then
+    30	        if gAuto then error "install verify failed"
+    31	        my uiDialog("安装似乎没有完成：在「应用程序」里找不到可用的「数据工坊」。" & return & return & "请重新运行安装器再试一次；若仍不行，请联系发送者。", {"退出"}, "退出", "", 0)
+    32	        return
+    33	    end if
+/Users/runner/work/shujugongfang/shujugongfang/mac_installer/installer.applescript:278: error: Expected “,” or “)” but found “"”. (-2741)
+===== autotest.log =====
+(none)
+===== curl.log =====
+(none)
