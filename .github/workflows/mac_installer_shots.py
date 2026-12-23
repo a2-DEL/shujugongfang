@@ -4,7 +4,7 @@
 SJGF_SHOT=1 时：
   - 每个 uiDialog 不再自己弹窗阻塞，而是写一个独立 osascript 小脚本 → 子进程弹窗 →
     1.6 秒后 screencapture 截图 → 3.2 秒后 kill 掉，主流程按默认按钮继续；
-  - 下载进度弹窗在进度 >=30% 时截一张（截图模式把 curl 限速 6MB/s）。
+  - 下载进度弹窗在进度 >=1% 时截一张。
 用法: python3 shot_patch.py <in.applescript> <out.applescript>
 """
 import pathlib
@@ -169,7 +169,7 @@ rep(
     '        set rateFlag to ""\n'
     '        if gShot then set rateFlag to " --limit-rate 6000000"\n'
     '        try\n'
-    '            if gShot then do shell script "echo enter_downloadPkg expectSize=" & (expectSize as text) & " >> " & quoted form of (gShotDir & "/dl_progress.log")\n'
+    '            if gShot then do shell script "echo enter_downloadPkg expectSize=" & (expectSize as text) & " gAuto=" & (gAuto as text) & " gShot=" & (gShot as text) & " >> " & quoted form of (gShotDir & "/dl_progress.log")\n'
     '        end try\n'
     '        set cmd to "cd " & quoted form of WORK_DIR & " && ( curl -fL" & rateFlag & " --retry 3',
 )
@@ -182,6 +182,18 @@ rep(
     '            end try\n'
     '            if rcText is not "" then exit repeat\n'
     '            if not gAuto then\n',
+)
+
+# 轮询循环的 delay 1 在后台 applet 里会被 App Nap 合并到 ~30 秒（第一轮采样时下载已结束）。
+# 截图模式下改用 do shell script "sleep 1" 做阻塞等待，子进程 sleep 不受 App Nap 影响。
+rep(
+    '            delay 1\n            set rcText to ""\n',
+    '            if gShot then\n'
+    '                do shell script "sleep 1"\n'
+    '            else\n'
+    '                delay 1\n'
+    '            end if\n'
+    '            set rcText to ""\n',
 )
 
 out_path.parent.mkdir(parents=True, exist_ok=True)
