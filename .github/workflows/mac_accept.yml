@@ -8,6 +8,7 @@ on:
       - '.github/RUNNOTE.md'
       - '.github/workflows/mac_accept.yml'
       - '.github/workflows/mac_installer.yml'
+      - '.github/workflows/mac_installer_shots*'
       - 'README.md'
   workflow_dispatch:
     inputs:

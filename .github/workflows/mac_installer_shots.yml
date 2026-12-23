@@ -1,0 +1,142 @@
+name: Mac 安装助手 · 真机分步截图
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/mac_installer_shots.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mac-installer-shots-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  KIT_URL: "https://qu.ax/x/fF0Ku.gz"
+  KIT_REFERER: "https://qu.ax/fF0Ku"
+
+jobs:
+  shots:
+    name: "真 Mac 分步截图（macos-15-intel）"
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: "0 · 机器信息"
+        run: |
+          sw_vers
+          uname -m
+          sysctl -n machdep.cpu.brand_string || true
+          echo "session=$(launchctl managername 2>/dev/null || echo unknown)"
+          spctl --status || true
+          system_profiler SPDisplaysDataType 2>/dev/null | grep -iE 'resolution|retina' || true
+          echo "SHOTS=$RUNNER_TEMP/shots" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/shots"
+
+      - name: "1 · 取图标 + 按正式源码编译安装器"
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/kit"
+          ( cd "$RUNNER_TEMP/kit" && curl -fsSL -A 'Mozilla/5.0' -e "$KIT_REFERER" -H 'Accept: */*' --connect-timeout 20 --max-time 300 --retry 3 -o kit.tar.gz "$KIT_URL" && tar -xzf kit.tar.gz ) || true
+          ICNS="$(find "$RUNNER_TEMP/kit" -maxdepth 6 -name 'app.icns' | head -1 || true)"
+          echo "ICNS=$ICNS" >> "$GITHUB_ENV"
+          ICNS="$ICNS" bash mac_installer/build_installer.sh
+
+      - name: "2 · 生成截图版脚本并编译（不改仓库里的正式脚本）"
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/shot_app"
+          PY3="$(command -v python3 || echo /usr/bin/python3)"
+          "$PY3" .github/workflows/mac_installer_shots.py mac_installer/installer.applescript "$RUNNER_TEMP/shot_app/installer_shot.applescript"
+          osacompile -o "$RUNNER_TEMP/shot_app/数据工坊安装器.app" "$RUNNER_TEMP/shot_app/installer_shot.applescript"
+          APP="$RUNNER_TEMP/shot_app/数据工坊安装器.app"
+          PB=/usr/libexec/PlistBuddy
+          $PB -c 'Set :CFBundleName 数据工坊安装器' "$APP/Contents/Info.plist" 2>/dev/null || $PB -c 'Add :CFBundleName string 数据工坊安装器' "$APP/Contents/Info.plist"
+          $PB -c 'Set :CFBundleDisplayName 数据工坊安装器' "$APP/Contents/Info.plist" 2>/dev/null || $PB -c 'Add :CFBundleDisplayName string 数据工坊安装器' "$APP/Contents/Info.plist"
+          if [ -n "${ICNS:-}" ] && [ -f "$ICNS" ]; then cp "$ICNS" "$APP/Contents/Resources/applet.icns"; fi
+          touch "$APP"
+          codesign --force --deep --sign - "$APP" 2>&1 || true
+          echo "--- 自检补丁是否落地 ---"
+          grep -c 'gShot' "$RUNNER_TEMP/shot_app/installer_shot.applescript"
+          ls -la "$APP/Contents/MacOS/"
+
+      - name: "3 · 第 1 遍：在线下载路径（检测 → 下载进度 → 准备安装 → 完成）"
+        run: |
+          set -eu
+          SHOTAPP="$RUNNER_TEMP/shot_app/数据工坊安装器.app"
+          EXE="$SHOTAPP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$SHOTAPP/Contents/Info.plist")"
+          rm -rf /tmp/sjgf_installer "$SHOTS/run1"; mkdir -p "$SHOTS/run1"
+          if [ -w /Applications ]; then DEST=/Applications; else DEST="$RUNNER_TEMP/demoApps"; fi
+          echo "DEST=$DEST"
+          echo "$DEST" > "$RUNNER_TEMP/dest.txt"
+          SJGF_SHOT=1 SJGF_SHOT_DIR="$SHOTS/run1" SJGF_SHOT_PREFIX="step" SJGF_AUTOTEST_DEST="$DEST" "$EXE" || echo "run1 exit=$?"
+          pkill -f 'Contents/MacOS/数据工坊' 2>/dev/null || true
+          sleep 1
+          ls -la "$SHOTS/run1"
+          cp -f "/tmp/sjgf_installer/shujugongfang_v1.1.0_macos_x86_64.zip" "$RUNNER_TEMP/shot_app/数据工坊_v1.1.0_macos_x86_64.zip" || true
+
+      - name: "4 · 第 2 遍：已装过 → 替换安装 + 同目录 zip"
+        run: |
+          set -eu
+          SHOTAPP="$RUNNER_TEMP/shot_app/数据工坊安装器.app"
+          EXE="$SHOTAPP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$SHOTAPP/Contents/Info.plist")"
+          DEST="$(cat "$RUNNER_TEMP/dest.txt")"
+          rm -rf "$SHOTS/run2"; mkdir -p "$SHOTS/run2"
+          SJGF_SHOT=1 SJGF_SHOT_DIR="$SHOTS/run2" SJGF_SHOT_PREFIX="step" SJGF_AUTOTEST_DEST="$DEST" "$EXE" || echo "run2 exit=$?"
+          pkill -f 'Contents/MacOS/数据工坊' 2>/dev/null || true
+          sleep 1
+          ls -la "$SHOTS/run2"
+
+      - name: "5 · 系统授权密码框（真实触发一次「with administrator privileges」）"
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/auth"
+          printf '%s\n' 'try' '    do shell script "true" with administrator privileges' 'on error number en' 'end try' > "$RUNNER_TEMP/auth/auth.applescript"
+          osacompile -o "$RUNNER_TEMP/auth/数据工坊安装器.app" "$RUNNER_TEMP/auth/auth.applescript"
+          AEXE="$RUNNER_TEMP/auth/数据工坊安装器.app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$RUNNER_TEMP/auth/数据工坊安装器.app/Contents/Info.plist")"
+          "$AEXE" > /dev/null 2>&1 &
+          sleep 4
+          screencapture -x "$SHOTS/auth.png" || true
+          sleep 1
+          pkill -f "$RUNNER_TEMP/auth/数据工坊安装器.app" 2>/dev/null || true
+          pkill -f 'auth/数据工坊安装器' 2>/dev/null || true
+          ls -la "$SHOTS"
+
+      - name: "6 · 首次打开被 Gatekeeper 拦截（加隔离属性后双击）"
+        run: |
+          set -eu
+          GK="$RUNNER_TEMP/gk"; rm -rf "$GK"; mkdir -p "$GK"
+          cp -R "mac_installer/out/数据工坊安装器.app" "$GK/"
+          xattr -w com.apple.quarantine "0083;$(date +%s);Safari;" "$GK/数据工坊安装器.app"
+          xattr -l "$GK/数据工坊安装器.app" | head -3 || true
+          open "$GK/数据工坊安装器.app" || true
+          sleep 6
+          screencapture -x "$SHOTS/gatekeeper.png" || true
+          echo "--- 进程检查（应没有安装器在跑） ---"
+          pgrep -fl "数据工坊安装器" || true
+          killall CoreServicesUIAgent 2>/dev/null || true
+          sleep 1
+
+      - name: "7 · 打包并发布到 Release installer-shots"
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/shots"
+          ls -la
+          zip -q -r "$RUNNER_TEMP/installer_shots.zip" .
+          ls -la "$RUNNER_TEMP/installer_shots.zip"
+          TAG="installer-shots"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$RUNNER_TEMP/installer_shots.zip" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease \
+              --title "数据工坊 Mac 安装助手 · 真机分步截图" \
+              --notes "GitHub 托管真 Mac（macos-15-intel / Intel）上，安装器弹窗每一步的真实屏幕截图，由 .github/workflows/mac_installer_shots.yml 生成。" \
+              "$RUNNER_TEMP/installer_shots.zip"
+          fi
