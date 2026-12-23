@@ -8,6 +8,44 @@ OUT="$ROOT/mac_installer/out"
 APP="$OUT/数据工坊安装器.app"
 PB=/usr/libexec/PlistBuddy
 
+# ---- 调试：定位 AppleScript 编译报错（定位后删除本段） ----
+DBG="${TMPDIR:-/tmp}/sjgf_dbg"; mkdir -p "$DBG"
+cat > "$DBG/t1.applescript" <<'AS1'
+on run
+    set copied to false
+    if not copied then
+        repeat
+            try
+                do shell script "true" with administrator privileges
+                set copied to true
+                exit repeat
+            on error em number en
+                if en is -128 then
+                    set btn to "a"
+                else
+                    set btn to "b"
+                end if
+                if btn is "x" then return
+            end try
+        end repeat
+    end if
+    return "ok"
+end run
+AS1
+osacompile -o "$DBG/t1.scpt" "$DBG/t1.applescript" 2>&1 || true
+cat > "$DBG/t2.applescript" <<'AS2'
+on run
+    set copyCmd to "true"
+    do shell script copyCmd with administrator privileges
+end run
+AS2
+osacompile -o "$DBG/t2.scpt" "$DBG/t2.applescript" 2>&1 || true
+{ echo 'on run'; sed -n '269,291p' "$SRC"; echo 'end run'; } > "$DBG/t4.applescript"
+osacompile -o "$DBG/t4.scpt" "$DBG/t4.applescript" 2>&1 || true
+echo "---- dbg: real file 268-300 ----"
+sed -n '268,300p' "$SRC" | cat -n
+# ---- 调试结束 ----
+
 rm -rf "$OUT"
 mkdir -p "$OUT"
 osacompile -o "$APP" "$SRC"
