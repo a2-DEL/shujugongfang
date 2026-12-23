@@ -1,3 +1,4 @@
+# shots workflow（retry 2：上次排队 15 分钟后因 macos-15-intel 宿主容量不足被取消）
 name: Mac 安装助手 · 真机分步截图
 
 on:
