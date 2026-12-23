@@ -95,9 +95,13 @@ end uiDialog
 
 on iconExpr(iconNum)
     try
-        set ip to (POSIX path of (path to me)) & "Contents/Resources/applet.icns"
-        if (do shell script "test -f " & quoted form of ip & " && echo y || echo n") is "y" then
-            return "(POSIX file \"" & ip & "\" as alias)"
+        set ip to system attribute "SJGF_APP_ICON"
+        if ip is not missing value then
+            if (ip as text) is not "" then
+                if (do shell script "test -f " & quoted form of (ip as text) & " && echo y || echo n") is "y" then
+                    return "(POSIX file \"" & (ip as text) & "\" as alias)"
+                end if
+            end if
         end if
     end try
     if iconNum is 0 then return "stop"

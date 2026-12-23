@@ -108,7 +108,7 @@ jobs:
           echo "DEST=$DEST"
           echo "$DEST" > "$RUNNER_TEMP/dest.txt"
           T0=$(date +%s)
-          SJGF_SHOT=1 SJGF_SHOT_DIR="$SHOTS/run1" SJGF_SHOT_PREFIX="step" SJGF_AUTOTEST_DEST="$DEST" "$EXE" || echo "run1 exit=$?"
+          SJGF_SHOT=1 SJGF_SHOT_DIR="$SHOTS/run1" SJGF_SHOT_PREFIX="step" SJGF_AUTOTEST_DEST="$DEST" SJGF_APP_ICON="$SHOTAPP/Contents/Resources/applet.icns" "$EXE" || echo "run1 exit=$?"
           echo "run1 elapsed=$(( $(date +%s) - T0 ))s"
           pkill -f 'Contents/MacOS/数据工坊' 2>/dev/null || true
           sleep 1
@@ -125,7 +125,7 @@ jobs:
           DEST="$(cat "$RUNNER_TEMP/dest.txt" 2>/dev/null || echo /Applications)"
           rm -rf "$SHOTS/run2"; mkdir -p "$SHOTS/run2"
           T0=$(date +%s)
-          SJGF_SHOT=1 SJGF_SHOT_DIR="$SHOTS/run2" SJGF_SHOT_PREFIX="step" SJGF_AUTOTEST_DEST="$DEST" "$EXE" || echo "run2 exit=$?"
+          SJGF_SHOT=1 SJGF_SHOT_DIR="$SHOTS/run2" SJGF_SHOT_PREFIX="step" SJGF_AUTOTEST_DEST="$DEST" SJGF_APP_ICON="$SHOTAPP/Contents/Resources/applet.icns" "$EXE" || echo "run2 exit=$?"
           echo "run2 elapsed=$(( $(date +%s) - T0 ))s"
           pkill -f 'Contents/MacOS/数据工坊' 2>/dev/null || true
           sleep 1
