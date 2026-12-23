@@ -95,7 +95,7 @@ end uiDialog
 
 on iconExpr(iconNum)
     try
-        set ip to POSIX path of (path to resource "applet.icns")
+        set ip to (POSIX path of (path to me)) & "Contents/Resources/applet.icns"
         if (do shell script "test -f " & quoted form of ip & " && echo y || echo n") is "y" then
             return "(POSIX file \"" & ip & "\" as alias)"
         end if
