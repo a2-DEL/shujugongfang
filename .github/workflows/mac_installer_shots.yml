@@ -116,6 +116,13 @@ jobs:
           pkill -f 'Contents/MacOS/数据工坊' 2>/dev/null || true
           sleep 1
           ls -la "$SHOTS/run1"
+          if [ -f "$SHOTS/run1/download_progress.png" ]; then
+            mv "$SHOTS/run1/step_03.applescript" "$SHOTS/run1/step_04.applescript" 2>/dev/null || true
+            mv "$SHOTS/run1/step_02.applescript" "$SHOTS/run1/step_03.applescript" 2>/dev/null || true
+            mv "$SHOTS/run1/step_03.png" "$SHOTS/run1/step_04.png" 2>/dev/null || true
+            mv "$SHOTS/run1/step_02.png" "$SHOTS/run1/step_03.png" 2>/dev/null || true
+            mv "$SHOTS/run1/download_progress.png" "$SHOTS/run1/step_02.png"
+          fi
           cp -f "/tmp/sjgf_installer/shujugongfang_v1.1.0_macos_x86_64.zip" "$RUNNER_TEMP/shot_app/数据工坊_v1.1.0_macos_x86_64.zip" || true
 
       - name: "4 · 第 2 遍：已装过 → 替换安装 + 同目录 zip"

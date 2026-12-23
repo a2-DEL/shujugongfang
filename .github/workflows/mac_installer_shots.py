@@ -163,29 +163,70 @@ new_block = (
 src = src[:i] + new_block + src[j:]
 assert src.count(key) == 1
 
-# 截图模式下给 curl 限速（6MB/s），否则 161MB 一秒就下完，进度弹窗根本来不及截
+# 截图模式下给 curl 限速（6MB/s），否则 161MB 一秒就下完，进度弹窗根本来不及截。
+# 进度弹窗的截屏改由一个独立的 /bin/sh 看门狗脚本完成（applet 在后台会被 App Nap，
+# 它的 delay / do shell script 计时都被拖到 ~30 秒，第一轮采样时下载已结束）。
+WATCH_SH = r'''#!/bin/sh
+F="$1"; E="$2"; SIZE="$3"; TITLE="$4"; ICON="$5"; OUTPNG="$6"
+i=0
+while [ "$i" -lt 900 ]; do
+  S=$(stat -f%z "$F" 2>/dev/null || echo 0)
+  P=$((S * 100 / E))
+  if [ "$P" -ge 30 ]; then break; fi
+  sleep 1
+  i=$((i + 1))
+done
+S=$(stat -f%z "$F" 2>/dev/null || echo 0)
+P=$((S * 100 / E))
+if [ "$P" -gt 100 ]; then P=100; fi
+MB=$(echo "scale=1; $S / 1048576" | bc)
+AS="$OUTPNG.tmp.applescript"
+printf 'display dialog "正在下载安装包（需要联网）\r\r已下载 %s / %s（约 %s%%）\r\r这个窗口每 2 秒自动刷新一次，请不要关闭它。网络慢时需要多等一会儿；想放弃可以点「取消下载」。” buttons {"取消下载"} default button "取消下载" with title "%s" with icon (POSIX file "%s" as alias)\n' "$MB" "$SIZE" "$P" "$TITLE" "$ICON" > "$AS"
+osascript "$AS" >/dev/null 2>&1 &
+AP=$!
+sleep 1.6
+/usr/sbin/screencapture -x "$OUTPNG"
+sleep 1.6
+kill $AP 2>/dev/null
+rm -f "$AS"
+'''
+
+
+def as_lit(s):
+    return '"' + s.replace('\\', '\\\\').replace('"', '\\"') + '"'
+
+
+WATCH_EXPR = ' & linefeed & '.join(as_lit(l) for l in WATCH_SH.strip('\n').split('\n'))
+
 rep(
     '        set cmd to "cd " & quoted form of WORK_DIR & " && ( curl -fL --retry 3',
     '        set rateFlag to ""\n'
     '        if gShot then set rateFlag to " --limit-rate 6000000"\n'
     '        try\n'
-    '            if gShot then do shell script "echo enter_downloadPkg expectSize=" & (expectSize as text) & " gAuto=" & (gAuto as text) & " gShot=" & (gShot as text) & " >> " & quoted form of (gShotDir & "/dl_progress.log")\n'
+    '            if gShot then do shell script "echo $(date +%H:%M:%S) enter_downloadPkg expectSize=" & (expectSize as text) & " gAuto=" & (gAuto as text) & " gShot=" & (gShot as text) & " >> " & quoted form of (gShotDir & "/dl_progress.log")\n'
     '        end try\n'
+    '        if gShot then\n'
+    '            try\n'
+    '                set watchSrc to ' + WATCH_EXPR + '\n'
+    '                my writeText(WORK_DIR & "/dl_watch.sh", watchSrc)\n'
+    '                do shell script "/bin/sh " & quoted form of (WORK_DIR & "/dl_watch.sh") & " " & quoted form of dlFile & " " & (expectSize as text) & " " & quoted form of sizeText & " " & quoted form of APP_TITLE & " " & quoted form of gShotIcon & " " & quoted form of (gShotDir & "/download_progress.png") & " > /dev/null 2>&1 &"\n'
+    '            end try\n'
+    '        end if\n'
     '        set cmd to "cd " & quoted form of WORK_DIR & " && ( curl -fL" & rateFlag & " --retry 3',
 )
 
-# 调试：下载轮询循环每一轮记一行（rcText / gAuto / gShot），定位进度弹窗为何没触发
+# 调试：下载轮询循环每一轮记一行（时间 / rcText），定位进度弹窗为何没触发
 rep(
     '            if rcText is not "" then exit repeat\n            if not gAuto then\n',
     '            try\n'
-    '                if gShot then do shell script "echo loop rcText=[" & rcText & "] gAuto=" & (gAuto as text) & " gShot=" & (gShot as text) & " >> " & quoted form of (gShotDir & "/dl_progress.log")\n'
+    '                if gShot then do shell script "echo $(date +%H:%M:%S) loop rcText=[" & rcText & "] gAuto=" & (gAuto as text) & " gShot=" & (gShot as text) & " >> " & quoted form of (gShotDir & "/dl_progress.log")\n'
     '            end try\n'
     '            if rcText is not "" then exit repeat\n'
     '            if not gAuto then\n',
 )
 
 # 轮询循环的 delay 1 在后台 applet 里会被 App Nap 合并到 ~30 秒（第一轮采样时下载已结束）。
-# 截图模式下改用 do shell script "sleep 1" 做阻塞等待，子进程 sleep 不受 App Nap 影响。
+# 截图模式下改用 do shell script "sleep 1" 做阻塞等待（保留，作为看门狗之外的兜底）。
 rep(
     '            delay 1\n            set rcText to ""\n',
     '            if gShot then\n'
