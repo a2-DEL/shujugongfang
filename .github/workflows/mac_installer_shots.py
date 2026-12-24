@@ -4,7 +4,7 @@
 SJGF_SHOT=1 时：
   - 每个 uiDialog 不再自己弹窗阻塞，而是写一个独立 osascript 小脚本 → 子进程弹窗 →
     1.6 秒后 screencapture 截图 → 3.2 秒后 kill 掉，主流程按默认按钮继续；
-  - 下载进度弹窗在进度 >=1% 时截一张。
+  - 下载进度弹窗在进度 >=30% 时截一张。
 用法: python3 shot_patch.py <in.applescript> <out.applescript>
 """
 import pathlib
@@ -187,3 +187,4 @@ rep(
 out_path.parent.mkdir(parents=True, exist_ok=True)
 out_path.write_text(src, encoding='utf-8')
 print('patched ->', out_path, 'chars=', len(src))
+# v15: 与修复后的正式安装器（MB 单位、进度弹窗）同步重拍真机截图
