@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 本地构建产物（体积大，不入库）
+build/*
+!build/build_v3.spec
+!build/build_win.ps1
+!build/build_unix.sh
+!build/linux_install.sh
+!build/installer.iss
+!build/mac_check.sh
+!build/双击开始_Mac验收.command
+!build/app.ico
+!build/app.png
+!build/splash.png
+dist/
+*.log
+*.spec.bak
+
+# 打包 / 安装产物
+*.exe
+*.msi
+*.dmg
+*.pkg
+*.app/
+*.tar.gz
+*.zip
+
+# 本地数据与临时输出
+数据/
+data/
+output/
+*.gpkg
+*.gpkg-journal
+*.db
+.DS_Store
+Thumbs.db

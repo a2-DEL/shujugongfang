@@ -1,0 +1,24 @@
+# 数据工坊 · 运行与打包依赖（Windows / macOS / Linux 通用）
+pandas>=2.0
+numpy>=1.24
+scipy>=1.10
+scikit-learn>=1.3
+statsmodels>=0.14
+matplotlib>=3.7
+openpyxl>=3.1
+xlrd>=2.0
+python-docx>=1.1
+chardet>=5.0
+olefile>=0.46
+pymupdf>=1.24
+shapely>=2.0
+pyproj>=3.6
+pyogrio>=0.7
+geopandas>=0.14
+libpysal>=4.9
+esda>=2.5
+Pillow>=9.5
+requests>=2.28
+
+# 打包用（运行期不需要）
+pyinstaller>=6.0
